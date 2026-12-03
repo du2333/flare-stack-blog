@@ -6,22 +6,17 @@ import {
 } from "@/features/moments/components/admin";
 import { MomentCommentLink } from "@/features/moments/components/moment-comment-link";
 import { MomentAvatar } from "@/features/moments/components/moment-avatar";
-import { MomentImages } from "@/features/moments/components/moment-images";
+import { MomentMedia } from "@/features/moments/components/moment-media";
 import { MomentShareButton } from "@/features/moments/components/moment-share-button";
 import { MomentText } from "@/features/moments/components/moment-text";
 import { MomentTime } from "@/features/moments/components/moment-time";
-import { MomentVideo } from "@/features/moments/components/moment-video";
 import { useIsAdmin } from "@/features/moments/hooks/use-is-admin";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
-import {
-  firstVideoOf,
-  imagesOf,
-} from "@/features/moments/utils/moment-attachments-interim";
 import { useThemeRecipe } from "@/features/theme/components/theme-recipe";
 
 /**
- * One Moment as a card: who posted it and when, the text, then the video,
- * then the images, then its comment count and share button. The Admin's
+ * One Moment as a card: who posted it and when, the text, then its images
+ * and videos, then its comment count and share button. The Admin's
  * edit and delete actions sit in the header; editing turns the card into the
  * composer, in place. Where the Theme Recipe lists Posts as rows, it is a
  * flat row too, and the timeline draws the rules.
@@ -35,7 +30,6 @@ export function MomentCard({ moment }: { moment: PublicMoment }) {
   if (isAdmin && editing) {
     return <MomentEditor moment={moment} onDone={() => setEditing(false)} />;
   }
-  const video = firstVideoOf(moment.attachments);
 
   return (
     <article
@@ -66,11 +60,7 @@ export function MomentCard({ moment }: { moment: PublicMoment }) {
           className="text-base leading-relaxed fuwari-text-90"
         />
       ) : null}
-      {video ? <MomentVideo video={video} /> : null}
-      <MomentImages
-        momentId={moment.id}
-        images={imagesOf(moment.attachments)}
-      />
+      <MomentMedia momentId={moment.id} attachments={moment.attachments} />
       <footer className="-ml-2 flex items-center gap-1">
         <MomentCommentLink moment={moment} />
         <MomentShareButton moment={moment} />

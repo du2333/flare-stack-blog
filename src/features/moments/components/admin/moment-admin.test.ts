@@ -76,13 +76,6 @@ vi.mock("@/features/moments/hooks/use-is-admin", () => ({
 vi.mock("@/features/moments/components/moment-time", () => ({
   MomentTime: () => null,
 }));
-vi.mock("@/features/moments/components/moment-images", async () => {
-  const { createElement: h } = await import("react");
-  return {
-    MomentImages: ({ images }: { images: Array<unknown> }) =>
-      images.length > 0 ? h("div", { "data-testid": "moment-images" }) : null,
-  };
-});
 
 // The card's share button builds its address from the site domain.
 vi.mock("@/features/config/queries", () => ({
@@ -1537,27 +1530,6 @@ it("swaps the card for the editor and back, only for the Admin", async () => {
   type("changed");
   fireEvent.click(button(m.moment_admin_save()));
   await waitFor(() => expect(screen.getByRole("article")).toBeTruthy());
-});
-
-it("shows a Moment's text, then its video, then its images", () => {
-  admin.value = false;
-  renderWithClient(
-    createElement(MomentCard, {
-      moment: stored({ attachments: [BOTH_VIDEO, imageOf("a.png")] }),
-    }),
-  );
-
-  const text = screen.getByText("first words");
-  const video = button(
-    m.post_video_play_direct_title({ title: BOTH_VIDEO.title }),
-  );
-  const images = screen.getByTestId("moment-images");
-  expect(
-    text.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    video.compareDocumentPosition(images) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
 });
 
 it("leaves a reader's card without the edit button", () => {

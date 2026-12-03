@@ -1,0 +1,29 @@
+/*
+ * A Moment's lightbox when its list holds a video (moment-lightbox.ts).
+ * Loaded as that lightbox opens, so a Post's lightbox never sees it.
+ */
+
+/* A finger on a player is the player's, so the arrows stay on touch screens. */
+.pswp--moment-videos.pswp--touch .pswp__button--arrow {
+  visibility: visible;
+}
+
+/* On a phone they sit at the bottom corners, under the player and its link. */
+@media (max-width: 599px) {
+  .pswp--moment-videos .pswp__button--arrow {
+    top: auto;
+    bottom: env(safe-area-inset-bottom);
+    margin-top: 0;
+    width: 72px;
+    height: 72px;
+  }
+  .pswp--moment-videos .pswp__button--arrow .pswp__icn {
+    top: 6px;
+    margin-top: 0;
+  }
+}
+
+/* The player's own link, light on the lightbox's dark ground. */
+.moment-video-slide figcaption a:not(:hover) {
+  color: rgb(255 255 255 / 0.75);
+}

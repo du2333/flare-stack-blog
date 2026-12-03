@@ -1,4 +1,5 @@
 import type { MomentAttachment } from "@/features/moments/schema/moments.schema";
+import { momentKindLabel } from "@/features/moments/utils/moment-heading";
 import {
   directVideoOf,
   videoMetaOf,
@@ -6,7 +7,6 @@ import {
   videoThumbnailUrl,
 } from "@/features/posts/utils/video-source";
 import type { MomentVideo } from "@/lib/db/schema";
-import { m } from "@/paraglide/messages";
 import type { Locale } from "@/paraglide/runtime";
 
 /**
@@ -27,10 +27,7 @@ export function momentKindName(
   moment: { attachments: ReadonlyArray<Pick<MomentAttachment, "type">> },
   locale?: Locale,
 ) {
-  const options = locale ? { locale } : undefined;
-  return startsWithVideo(moment)
-    ? m.moments_video_only({}, options)
-    : m.moments_image_only({}, options);
+  return momentKindLabel(startsWithVideo(moment), locale);
 }
 
 /**
