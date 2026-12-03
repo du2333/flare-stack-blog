@@ -6,13 +6,16 @@ import { MomentPage } from "@/features/moments/components/moment-page";
 import { MomentPageSkeleton } from "@/features/moments/components/moments-page-skeleton";
 import { momentQuery } from "@/features/moments/queries";
 import {
+  firstPictureUrl,
+  momentKindName,
+} from "@/features/moments/utils/moment-attachments";
+import {
   momentDescription,
   momentTitle,
 } from "@/features/moments/utils/moment-share";
 import { commentSearchSchema } from "@/lib/public-search";
 import { isCanonicalId } from "@/lib/orpc/path-id-format";
 import { buildCanonicalUrl, canonicalLink } from "@/lib/seo";
-import { m } from "@/paraglide/messages";
 
 /** The id an address names, or null for one that names none (`/moments/07`, `/moments/x`). */
 function momentIdOf(param: string) {
@@ -43,15 +46,12 @@ export const Route = createFileRoute("/_public/moments/$id")({
     const canonicalHref = loaderData?.canonicalHref ?? "";
     if (!moment) return {};
 
-    const title = momentTitle(
-      moment,
-      moment.video ? m.moments_video_only() : m.moments_image_only(),
-    );
+    const title = momentTitle(moment, momentKindName(moment));
     const description = momentDescription(moment);
-    const [firstImage] = moment.images;
+    const picture = firstPictureUrl(moment.attachments);
     const imageUrl =
-      firstImage && canonicalHref
-        ? new URL(firstImage.url, canonicalHref).toString()
+      picture && canonicalHref
+        ? new URL(picture, canonicalHref).toString()
         : undefined;
 
     return {

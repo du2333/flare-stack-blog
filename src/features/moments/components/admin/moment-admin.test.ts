@@ -275,8 +275,7 @@ function stored(change: Partial<AdminMoment> = {}): AdminMoment {
   return {
     id: 7,
     text: "first words",
-    images: [],
-    video: null,
+    attachments: [],
     postedAt: new Date(0),
     updatedAt: new Date(0),
     commentCount: 0,
@@ -295,6 +294,8 @@ const media = (key: string) => ({
   width: 4,
   height: 3,
 });
+
+const imageOf = (key: string) => ({ type: "image" as const, ...media(key) });
 
 /** Uploads that finish at once, each file becoming the next of `medias`. */
 function uploadsAs(medias: Array<ReturnType<typeof media>>) {
@@ -440,7 +441,9 @@ it("posts images in the order they were added, and lets one be removed", async (
 
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalled());
-  expect(api.create).toHaveBeenCalledWith({ images: ["/images/up.png"] });
+  expect(api.create).toHaveBeenCalledWith({
+    attachments: [{ type: "image", url: "/images/up.png" }],
+  });
 });
 
 it("shows each upload on its own and keeps Post off until they are done", async () => {
@@ -577,14 +580,17 @@ it("takes images and a video together, shows the video first and removes either 
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalled());
   expect(api.create).toHaveBeenCalledWith({
-    images: ["/images/library.png"],
-    video: {
-      src: "https://video.example/clip.mp4",
-      poster: null,
-      title: "A clip",
-      page: null,
-      duration: 95,
-    },
+    attachments: [
+      {
+        type: "video",
+        src: "https://video.example/clip.mp4",
+        poster: null,
+        title: "A clip",
+        page: null,
+        duration: 95,
+      },
+      { type: "image", url: "/images/library.png" },
+    ],
   });
 });
 
@@ -613,7 +619,9 @@ it("posts a link video by its address and a Direct Video with the length read fr
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
   expect(api.create).toHaveBeenLastCalledWith({
-    video: { url: "https://www.bilibili.com/video/BV1xx411c7mD/" },
+    attachments: [
+      { type: "video", url: "https://www.bilibili.com/video/BV1xx411c7mD/" },
+    ],
   });
 
   await waitFor(() => expect(addVideo()).toBeTruthy());
@@ -622,13 +630,16 @@ it("posts a link video by its address and a Direct Video with the length read fr
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
   expect(api.create).toHaveBeenLastCalledWith({
-    video: {
-      src: "https://video.example/clip.mp4",
-      poster: null,
-      title: "A clip",
-      page: null,
-      duration: 95,
-    },
+    attachments: [
+      {
+        type: "video",
+        src: "https://video.example/clip.mp4",
+        poster: null,
+        title: "A clip",
+        page: null,
+        duration: 95,
+      },
+    ],
   });
 });
 
@@ -662,7 +673,10 @@ it("changes the order of the images with the buttons on them and by dragging, an
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalled());
   expect(api.create).toHaveBeenCalledWith({
-    images: ["/images/c.png", "/images/b.png", "/images/a.png"],
+    attachments: ["c.png", "b.png", "a.png"].map((key) => ({
+      type: "image",
+      url: `/images/${key}`,
+    })),
   });
 });
 
@@ -717,7 +731,7 @@ it("restores an unsent draft, keeps it as it changes and drops it once posted", 
   await waitFor(() => expect(api.create).toHaveBeenCalled());
   expect(api.create).toHaveBeenCalledWith({
     text: "left half way, then more",
-    images: ["/images/kept.png"],
+    attachments: [{ type: "image", url: "/images/kept.png" }],
   });
   await waitFor(() => expect(textbox().value).toBe(""));
   expect(loadStoredDraft()).toBeNull();
@@ -779,6 +793,7 @@ it("fills in with the Moment as shown, reads it with its token and saves only wh
 });
 
 const BOTH_VIDEO = {
+  type: "video" as const,
   provider: "direct" as const,
   videoId: null,
   page: null,
@@ -791,9 +806,9 @@ const BOTH_VIDEO = {
 };
 
 it("edits a Moment with images and a video in place, removing either one alone", async () => {
-  const both = stored({ images: [media("a.png")], video: BOTH_VIDEO });
+  const both = stored({ attachments: [BOTH_VIDEO, imageOf("a.png")] });
   api.get.mockResolvedValue(both);
-  api.update.mockResolvedValue(stored({ images: [media("a.png")] }));
+  api.update.mockResolvedValue(stored({ attachments: [imageOf("a.png")] }));
   renderEditor(both);
   await waitFor(() => expect(textbox().readOnly).toBe(false));
 
@@ -806,13 +821,13 @@ it("edits a Moment with images and a video in place, removing either one alone",
   await waitFor(() => expect(api.update).toHaveBeenCalled());
   expect(api.update).toHaveBeenCalledWith({
     id: 7,
-    data: { video: null },
+    data: { attachments: [{ type: "image", url: "/images/a.png" }] },
     saveToken: "token-1",
   });
 
   cleanup();
   api.update.mockReset();
-  api.update.mockResolvedValue(stored({ video: BOTH_VIDEO }));
+  api.update.mockResolvedValue(stored({ attachments: [BOTH_VIDEO] }));
   renderEditor(both);
   await waitFor(() => expect(textbox().readOnly).toBe(false));
   fireEvent.click(button(m.moment_admin_image_remove({ index: 1 })));
@@ -821,7 +836,18 @@ it("edits a Moment with images and a video in place, removing either one alone",
   await waitFor(() => expect(api.update).toHaveBeenCalled());
   expect(api.update).toHaveBeenCalledWith({
     id: 7,
-    data: { images: [] },
+    data: {
+      attachments: [
+        {
+          type: "video",
+          src: BOTH_VIDEO.src,
+          poster: null,
+          title: BOTH_VIDEO.title,
+          page: null,
+          duration: BOTH_VIDEO.duration,
+        },
+      ],
+    },
     saveToken: "token-1",
   });
 });
@@ -913,7 +939,7 @@ it("shows a Moment's text, then its video, then its images", () => {
   admin.value = false;
   renderWithClient(
     createElement(MomentCard, {
-      moment: stored({ images: [media("a.png")], video: BOTH_VIDEO }),
+      moment: stored({ attachments: [BOTH_VIDEO, imageOf("a.png")] }),
     }),
   );
 

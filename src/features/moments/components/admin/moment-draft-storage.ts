@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MOMENT_IMAGES_MAX } from "@/features/moments/utils/moment-rules";
+import { MOMENT_ATTACHMENTS_MAX } from "@/features/moments/utils/moment-rules";
 import type { MomentDraft } from "./moment-draft";
 import { draftIsEmpty } from "./moment-draft";
 
@@ -19,7 +19,7 @@ const StoredDraftSchema = z.object({
         height: nullableInt,
       }),
     )
-    .max(MOMENT_IMAGES_MAX),
+    .max(MOMENT_ATTACHMENTS_MAX),
   video: z
     .discriminatedUnion("kind", [
       z.object({

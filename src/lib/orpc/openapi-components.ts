@@ -13,6 +13,7 @@ import { FriendLinkSchema } from "@/features/friend-links/friend-links.schema";
 import { MediaSelectSchema } from "@/features/media/media.schema";
 import {
   AdminMomentSchema,
+  MomentAttachmentsInputSchema,
   MomentImageSchema,
   MomentVideoSchema,
   PublicMomentSchema,
@@ -86,6 +87,10 @@ export const OPENAPI_COMPONENTS: NonNullable<
   AdminMoment: { schema: AdminMomentSchema, strategy: "output" },
   MomentImage: { schema: MomentImageSchema, strategy: "output" },
   MomentVideo: { schema: MomentVideoSchema, strategy: "output" },
+  MomentAttachmentsInput: {
+    schema: MomentAttachmentsInputSchema,
+    strategy: "input",
+  },
   RootComment: { schema: RootCommentWithReplyCountSchema, strategy: "output" },
   CommentReply: {
     schema: GetRepliesResponseSchema.shape.items.element,

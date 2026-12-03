@@ -13,6 +13,10 @@ import { MomentTime } from "@/features/moments/components/moment-time";
 import { MomentVideo } from "@/features/moments/components/moment-video";
 import { useIsAdmin } from "@/features/moments/hooks/use-is-admin";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
+import {
+  firstVideoOf,
+  imagesOf,
+} from "@/features/moments/utils/moment-attachments-interim";
 import { useThemeRecipe } from "@/features/theme/components/theme-recipe";
 
 /**
@@ -31,6 +35,7 @@ export function MomentCard({ moment }: { moment: PublicMoment }) {
   if (isAdmin && editing) {
     return <MomentEditor moment={moment} onDone={() => setEditing(false)} />;
   }
+  const video = firstVideoOf(moment.attachments);
 
   return (
     <article
@@ -61,8 +66,11 @@ export function MomentCard({ moment }: { moment: PublicMoment }) {
           className="text-base leading-relaxed fuwari-text-90"
         />
       ) : null}
-      {moment.video ? <MomentVideo video={moment.video} /> : null}
-      <MomentImages momentId={moment.id} images={moment.images} />
+      {video ? <MomentVideo video={video} /> : null}
+      <MomentImages
+        momentId={moment.id}
+        images={imagesOf(moment.attachments)}
+      />
       <footer className="-ml-2 flex items-center gap-1">
         <MomentCommentLink moment={moment} />
         <MomentShareButton moment={moment} />

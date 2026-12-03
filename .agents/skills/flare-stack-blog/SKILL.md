@@ -64,11 +64,11 @@ Pinning a Post takes effect at once, without publishing. Never run site-wide ope
 
 ## Moments
 
-A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links), up to 50 images and one video, in any combination but never nothing. The document gives the exact fields and how a video is stated.
+A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links) and one ordered list of attachments, images and videos mixed in any order: at most 50, of them at most 9 videos, and never nothing at all. The document gives the exact fields and how a video is stated.
 
-- **Images are Media first.** Upload each file as Media, then write the paths the uploads answer, in display order. A path no Media has answers 400.
-- **Confirm before posting.** The text and images go live as sent: confirm them with the human unless they gave them or delegated the wording. Delete only when asked.
-- **Read right before each save, send only what changes, and send the `saveToken` you read.** Images and the video are separate fields: changing one leaves the other as it is. A 409 Edit Conflict follows [Conflicts](#conflicts) as a Post's does.
+- **Images are Media first.** Upload each file as Media, then put the paths the uploads answer in the list where they belong. A path no Media has answers 400.
+- **Confirm before posting.** The text and attachments go live as sent: confirm them with the human unless they gave them or delegated the wording. Delete only when asked.
+- **Read right before each save, send only what changes, and send the `saveToken` you read.** The attachments are written as one list that replaces the whole one: to add, remove or move one, send the full list as read, changed, each item written back as the read operation says. Leave the list out to change only the text. A 409 Edit Conflict follows [Conflicts](#conflicts) as a Post's does.
 - After a write, fetch the Moment's public page on the site origin and confirm it shows, retrying as for a Post.
 
 ## Site settings

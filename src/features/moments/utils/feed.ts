@@ -1,5 +1,7 @@
 import * as MomentRepo from "@/features/moments/data/moments.data";
+import type { PublicMoment } from "@/features/moments/schema/moments.schema";
 import { renderMomentFeedHtml } from "@/features/moments/utils/feed-html";
+import { startsWithVideo } from "@/features/moments/utils/moment-attachments";
 import { momentTextTitle } from "@/features/moments/utils/moment-text";
 import { toPublicMoment } from "@/features/moments/utils/public-moment";
 import {
@@ -20,14 +22,14 @@ const FEED_LOCALE: { locale: Locale } = { locale: baseLocale as Locale };
 const FEED_ITEMS = 100;
 
 /**
- * A Moment has no title: its first words stand in, or, with no text, what it
- * holds and the day it was posted.
+ * A Moment has no title: its first words stand in, or, with no text, its
+ * first attachment and the day it was posted.
  */
-function titleOf(moment: { text: string; video: unknown; postedAt: Date }) {
+function titleOf(moment: PublicMoment) {
   const fromText = momentTextTitle(moment.text);
   if (fromText !== null) return fromText;
   const date = moment.postedAt.toISOString().slice(0, 10);
-  return moment.video
+  return startsWithVideo(moment)
     ? m.moments_feed_video_item_title({ date }, FEED_LOCALE)
     : m.moments_feed_images_item_title({ date }, FEED_LOCALE);
 }

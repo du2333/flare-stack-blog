@@ -19,7 +19,7 @@ import type { MediaAsset } from "@/features/media/components/media-library/types
 import { MomentAvatar } from "@/features/moments/components/moment-avatar";
 import type { MomentImage } from "@/features/moments/schema/moments.schema";
 import {
-  MOMENT_IMAGES_MAX,
+  MOMENT_ATTACHMENTS_MAX,
   MOMENT_TEXT_MAX_LENGTH,
 } from "@/features/moments/utils/moment-rules";
 import { EMPTY_VIDEO_META } from "@/features/posts/utils/video-source";
@@ -210,10 +210,10 @@ export function MomentForm({
     if (fresh.length < assets.length) {
       toast.info(m.moment_admin_image_duplicate());
     }
-    const room = MOMENT_IMAGES_MAX - current.length;
+    const room = MOMENT_ATTACHMENTS_MAX - current.length;
     if (fresh.length > room) {
       toast.warning(
-        m.moment_admin_images_truncated({ limit: MOMENT_IMAGES_MAX }),
+        m.moment_admin_images_truncated({ limit: MOMENT_ATTACHMENTS_MAX }),
       );
     }
     if (fresh.length === 0 || room <= 0) return;
@@ -226,12 +226,12 @@ export function MomentForm({
   const uploadImages = async (files: Array<File>) => {
     // Files past the limit are not uploaded only to be left out.
     const room =
-      MOMENT_IMAGES_MAX -
+      MOMENT_ATTACHMENTS_MAX -
       latest.current.images.length -
       pendingRef.current.length;
     if (files.length > room) {
       toast.warning(
-        m.moment_admin_images_truncated({ limit: MOMENT_IMAGES_MAX }),
+        m.moment_admin_images_truncated({ limit: MOMENT_ATTACHMENTS_MAX }),
       );
     }
     const batch = files.slice(0, Math.max(room, 0));
@@ -299,7 +299,8 @@ export function MomentForm({
   const canSubmit =
     problem === null && changed && !locked && pending.length === 0 && idle;
   const hasImages = draft.images.length > 0;
-  const imagesFull = draft.images.length + pending.length >= MOMENT_IMAGES_MAX;
+  const imagesFull =
+    draft.images.length + pending.length >= MOMENT_ATTACHMENTS_MAX;
   const dropping = fileDrags > 0;
 
   const submit = () => {
@@ -338,7 +339,7 @@ export function MomentForm({
   const nameWith = (name: string, reason: string | null) =>
     reason ? m.moment_admin_button_disabled({ label: name, reason }) : name;
   const imagesReason = imagesFull
-    ? m.moment_admin_images_full({ limit: MOMENT_IMAGES_MAX })
+    ? m.moment_admin_images_full({ limit: MOMENT_ATTACHMENTS_MAX })
     : null;
 
   const row = useThemeRecipe().postCard === "row";

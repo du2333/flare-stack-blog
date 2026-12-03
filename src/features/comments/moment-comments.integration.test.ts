@@ -473,7 +473,9 @@ describe("notifications for a Moment's comments", () => {
       mimeType: "image/png",
       sizeInBytes: 10,
     });
-    const moment = await postMoment({ images: [`/images/${media.key}`] });
+    const moment = await postMoment({
+      attachments: [{ type: "image", url: `/images/${media.key}` }],
+    });
     vi.mocked(userContext.env.QUEUE.send).mockClear();
 
     unwrap(
@@ -489,6 +491,48 @@ describe("notifications for a Moment's comments", () => {
       target: "moment",
       postTitle: m.moments_image_only({}, { locale: LOCALE }),
     });
+  });
+
+  it("name a Moment with no text after its first attachment, wherever its comments are listed", async () => {
+    await enableWebhook();
+    const media = await MediaRepo.insertMedia(adminContext.db, {
+      key: "after-video.png",
+      url: "/images/after-video.png",
+      fileName: "after-video.png",
+      mimeType: "image/png",
+      sizeInBytes: 10,
+    });
+    const moment = await postMoment({
+      attachments: [
+        { type: "video", src: "https://video.example/clip.mp4" },
+        { type: "image", url: `/images/${media.key}` },
+      ],
+    });
+    vi.mocked(userContext.env.QUEUE.send).mockClear();
+    const comment = unwrap(
+      await CommentService.createComment(userContext, {
+        momentId: moment.id,
+        content: "Nice clip",
+      }),
+    );
+
+    const { LOCALE } = serverEnv(userContext.env);
+    const webhook = queued().find((message) => message.type === "WEBHOOK");
+    expect(webhook?.data.event?.data).toMatchObject({
+      postTitle: m.moments_video_only({}, { locale: LOCALE }),
+    });
+    const queue = await DashboardService.listUnrepliedComments(adminContext, {
+      limit: 20,
+    });
+    expect(queue.items[0]?.momentTitle).toBe(m.moments_video_only());
+    const mine = await CommentService.getMyComments(userContext, {});
+    expect(mine[0]?.momentTitle).toBe(m.moments_video_only());
+    const all = unwrap(
+      await CommentService.listAdminComments(adminContext, { view: "all" }),
+    );
+    expect(all.items.find((item) => item.id === comment.id)?.pageTitle).toBe(
+      m.moments_video_only(),
+    );
   });
 
   it("tell the author of the comment replied to, linking the reply on the Moment", async () => {

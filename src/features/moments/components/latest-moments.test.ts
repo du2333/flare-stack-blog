@@ -28,8 +28,7 @@ function moment(change: Partial<PublicMoment>): PublicMoment {
   return {
     id: 1,
     text: "",
-    images: [],
-    video: null,
+    attachments: [],
     postedAt: new Date(0),
     updatedAt: new Date(0),
     commentCount: 0,
@@ -37,24 +36,37 @@ function moment(change: Partial<PublicMoment>): PublicMoment {
   };
 }
 
-it("shows the video's cover with the play mark for a Moment with images and a video", () => {
+it("shows the video's cover with the play mark for a Moment with a video, then images", () => {
   latest.moments = [
     moment({
-      images: [
-        { key: "a.png", url: "/images/a.png", width: 4, height: 3 },
-        { key: "b.png", url: "/images/b.png", width: 4, height: 3 },
+      attachments: [
+        {
+          type: "video",
+          provider: "direct",
+          videoId: null,
+          page: null,
+          start: null,
+          title: "A clip",
+          cover: POSTER,
+          duration: 95,
+          src: "https://video.example/clip.mp4",
+          pageUrl: null,
+        },
+        {
+          type: "image",
+          key: "a.png",
+          url: "/images/a.png",
+          width: 4,
+          height: 3,
+        },
+        {
+          type: "image",
+          key: "b.png",
+          url: "/images/b.png",
+          width: 4,
+          height: 3,
+        },
       ],
-      video: {
-        provider: "direct",
-        videoId: null,
-        page: null,
-        start: null,
-        title: "A clip",
-        cover: POSTER,
-        duration: 95,
-        src: "https://video.example/clip.mp4",
-        pageUrl: null,
-      },
     }),
   ];
   const { container } = render(createElement(LatestMoments));

@@ -7,8 +7,14 @@ import type {
   UpdateMomentInput,
 } from "@/features/moments/schema/moments.schema";
 import {
-  MOMENT_IMAGES_MAX,
+  attachmentsInputOf,
+  firstVideoOf,
+  imagesOf,
+} from "@/features/moments/utils/moment-attachments-interim";
+import {
+  MOMENT_ATTACHMENTS_MAX,
   MOMENT_TEXT_MAX_LENGTH,
+  MOMENT_VIDEOS_MAX,
   isMomentTextFormat,
   momentTextLength,
 } from "@/features/moments/utils/moment-rules";
@@ -71,7 +77,7 @@ export function moveImage<T>(
 
 /** The draft of a Moment being edited. */
 export function draftOfMoment(moment: PublicMoment): MomentDraft {
-  const stored = moment.video;
+  const stored = firstVideoOf(moment.attachments);
   let video: DraftVideo | null = null;
   if (stored) {
     const source = videoSourceOf(stored);
@@ -82,7 +88,10 @@ export function draftOfMoment(moment: PublicMoment): MomentDraft {
       video = { kind: "direct", video: direct };
     }
   }
-  return { text: moment.text, images: [...moment.images], video };
+  const images = imagesOf(moment.attachments).map(
+    ({ type: _type, ...image }) => image,
+  );
+  return { text: moment.text, images, video };
 }
 
 /** What stops a draft from being posted, if anything. */
@@ -106,22 +115,21 @@ export function draftProblem(draft: MomentDraft): DraftProblem | null {
   const text = trimmedText(draft);
   if (momentTextLength(text) > MOMENT_TEXT_MAX_LENGTH) return "text_too_long";
   if (!isMomentTextFormat(text)) return "text_invalid";
-  if (draft.images.length > MOMENT_IMAGES_MAX) return "too_many_images";
+  if (draft.images.length > MOMENT_ATTACHMENTS_MAX) return "too_many_images";
   if (text === "" && draft.images.length === 0 && draft.video === null) {
     return "empty";
   }
   return null;
 }
 
-function imagePath(image: MomentImage) {
-  return `/images/${image.key}`;
-}
-
 /** `video` as a write names it. */
 export function videoInputOf(video: DraftVideo): MomentVideoInput {
-  if (video.kind === "provider") return { url: videoPageUrl(video.source) };
+  if (video.kind === "provider") {
+    return { type: "video", url: videoPageUrl(video.source) };
+  }
   const { src, cover, title, pageUrl, duration } = video.video;
   return {
+    type: "video",
     src,
     poster: cover,
     title,
@@ -130,21 +138,29 @@ export function videoInputOf(video: DraftVideo): MomentVideoInput {
   };
 }
 
+/** The attachments a draft states: its video, then its images. */
+function attachmentsOf(draft: MomentDraft) {
+  return attachmentsInputOf(
+    draft.video ? videoInputOf(draft.video) : null,
+    draft.images,
+  );
+}
+
 /** The write that posts a new Moment. */
 export function createInputOf(draft: MomentDraft): CreateMomentInput {
   const text = trimmedText(draft);
+  const attachments = attachmentsOf(draft);
   return {
     ...(text === "" ? {} : { text }),
-    ...(draft.images.length > 0 ? { images: draft.images.map(imagePath) } : {}),
-    ...(draft.video ? { video: videoInputOf(draft.video) } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
   };
 }
 
 /**
  * The fields that differ between the Moment as it was read and the draft, or
- * `null` when none does. Each of text, images and video is stated only when
- * it changed, and the server leaves the others as they are; a video that did
- * not change is left out, so the server keeps what it looked up.
+ * `null` when none does. Text and attachments are each stated only when they
+ * changed, and the server leaves the other as it is; a video the list keeps
+ * keeps what the server looked up.
  */
 export function updateInputOf(
   initial: MomentDraft,
@@ -155,17 +171,9 @@ export function updateInputOf(
   const text = trimmedText(draft);
   if (text !== initial.text.trim()) data.text = text;
 
-  const paths = draft.images.map(imagePath);
-  if (paths.join("\n") !== initial.images.map(imagePath).join("\n")) {
-    data.images = paths;
-  }
-
-  if (draft.video === null) {
-    if (initial.video !== null) data.video = null;
-  } else {
-    const next = videoInputOf(draft.video);
-    const before = initial.video ? videoInputOf(initial.video) : null;
-    if (JSON.stringify(next) !== JSON.stringify(before)) data.video = next;
+  const attachments = attachmentsOf(draft);
+  if (JSON.stringify(attachments) !== JSON.stringify(attachmentsOf(initial))) {
+    data.attachments = attachments;
   }
 
   return Object.keys(data).length > 0 ? data : null;
@@ -197,9 +205,13 @@ export function momentErrorMessage(error: unknown) {
       });
     case "MOMENT_TEXT_INVALID":
       return m.moment_admin_error_text_invalid();
-    case "MOMENT_TOO_MANY_IMAGES":
-      return m.moment_admin_error_too_many_images({
-        limit: MOMENT_IMAGES_MAX,
+    case "MOMENT_TOO_MANY_ATTACHMENTS":
+      return m.moment_admin_error_too_many_attachments({
+        limit: MOMENT_ATTACHMENTS_MAX,
+      });
+    case "MOMENT_TOO_MANY_VIDEOS":
+      return m.moment_admin_error_too_many_videos({
+        limit: MOMENT_VIDEOS_MAX,
       });
     case "MOMENT_IMAGE_INVALID":
       return m.moment_admin_error_image_invalid();
