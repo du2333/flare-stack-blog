@@ -578,6 +578,33 @@ it("uploads image files dropped on the box, and ignores other drags", async () =
   expect(api.uploadFiles).toHaveBeenCalledWith([file], expect.anything());
 });
 
+it("takes no upload from a picture dragged from the page, then files from outside again", async () => {
+  uploadsAs([media("drop.png")]);
+  renderWithClient(createElement(MomentComposer));
+  const box = screen.getByRole("region", {
+    name: m.moment_admin_composer_label(),
+  });
+  const file = new File(["x"], "drop.png", { type: "image/png" });
+  // The browser puts a dragged <img> into the drag as a file.
+  const picture = {
+    dataTransfer: { types: ["text/html", "Files"], files: [file] },
+  };
+
+  fireEvent.dragStart(box, picture);
+  expect(fireEvent.dragEnter(box, picture)).toBe(true);
+  expect(screen.queryByText(m.moment_admin_drop_hint())).toBeNull();
+  expect(fireEvent.drop(box, picture)).toBe(true);
+  expect(api.uploadFiles).not.toHaveBeenCalled();
+
+  // The drag is over; the next one carries files from outside.
+  const outside = { dataTransfer: { types: ["Files"], files: [file] } };
+  fireEvent.dragEnter(box, outside);
+  expect(screen.getByText(m.moment_admin_drop_hint())).toBeTruthy();
+  fireEvent.drop(box, outside);
+  await screen.findByAltText(imageName(1));
+  expect(api.uploadFiles).toHaveBeenCalledWith([file], expect.anything());
+});
+
 it("appends pasted images after a video", async () => {
   uploadsAs([media("shot.png")]);
   renderWithClient(createElement(MomentComposer));
