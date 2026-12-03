@@ -22,33 +22,12 @@ import { m } from "@/paraglide/messages";
 
 const THUMBNAIL_WIDTH = PUBLIC_IMAGE_WIDTH.thumbnail;
 
-/** What stands beside an entry, after it in a list and before it in a row: the first image with its count, or a video mark. */
+/**
+ * What stands beside an entry, after it in a list and before it in a row:
+ * the video's cover with a play mark, or else the first image with its count.
+ * The video leads, as it does on the card.
+ */
 function Thumbnail({ moment }: { moment: PublicMoment }) {
-  const [first] = moment.images;
-  if (first) {
-    return (
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-lg">
-        <img
-          src={getPublicImageSrc(first.url, THUMBNAIL_WIDTH)}
-          srcSet={getPublicImageSrcSet(first.url, [THUMBNAIL_WIDTH])}
-          sizes="3.5rem"
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover"
-        />
-        {moment.images.length > 1 ? (
-          <span
-            title={m.moments_image_count({ count: moment.images.length })}
-            className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 text-[0.625rem] leading-4 font-medium text-white"
-          >
-            <ImageIcon size={10} aria-hidden="true" />
-            {moment.images.length}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
   if (moment.video) {
     const source = videoSourceOf(moment.video);
     const cover = source
@@ -88,6 +67,31 @@ function Thumbnail({ moment }: { moment: PublicMoment }) {
             aria-hidden="true"
           />
         </span>
+      </div>
+    );
+  }
+  const [first] = moment.images;
+  if (first) {
+    return (
+      <div className="relative size-14 shrink-0 overflow-hidden rounded-lg">
+        <img
+          src={getPublicImageSrc(first.url, THUMBNAIL_WIDTH)}
+          srcSet={getPublicImageSrcSet(first.url, [THUMBNAIL_WIDTH])}
+          sizes="3.5rem"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+        />
+        {moment.images.length > 1 ? (
+          <span
+            title={m.moments_image_count({ count: moment.images.length })}
+            className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 text-[0.625rem] leading-4 font-medium text-white"
+          >
+            <ImageIcon size={10} aria-hidden="true" />
+            {moment.images.length}
+          </span>
+        ) : null}
       </div>
     );
   }
