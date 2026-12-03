@@ -12,9 +12,9 @@ import type { MediaAsset } from "@/features/media/components/media-library/types
 import { getPublicImageSrc } from "@/features/media/utils/media.utils";
 import type { MomentImage } from "@/features/moments/schema/moments.schema";
 import {
-  momentImageLayout,
+  momentGridLayout,
   singleImageBox,
-} from "@/features/moments/utils/moment-images";
+} from "@/features/moments/utils/moment-tiles";
 import { MOMENT_ATTACHMENTS_MAX } from "@/features/moments/utils/moment-rules";
 import {
   directVideoHost,
@@ -110,7 +110,7 @@ export function MomentImageGrid({
       pending: item,
     })),
   ];
-  const layout = momentImageLayout(tiles.length);
+  const layout = momentGridLayout(tiles.length);
   const expanded = showAll && layout.more > 0;
   const shown = expanded ? tiles : tiles.slice(0, layout.shown);
   const columns = expanded ? 3 : layout.columns;

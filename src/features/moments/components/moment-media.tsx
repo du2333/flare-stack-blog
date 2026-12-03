@@ -9,12 +9,12 @@ import type { MomentAttachment } from "@/features/moments/schema/moments.schema"
 import type {
   MomentTile,
   MomentVideoTile,
-} from "@/features/moments/utils/moment-images";
+} from "@/features/moments/utils/moment-tiles";
 import {
-  momentImageLayout,
+  momentGridLayout,
   momentTiles,
   singleImageBox,
-} from "@/features/moments/utils/moment-images";
+} from "@/features/moments/utils/moment-tiles";
 import {
   getPublicImageSrc,
   getPublicImageSrcSet,
@@ -79,14 +79,17 @@ export function MomentMedia({
         : undefined,
     [hasVideo],
   );
-  usePhotoSwipeGallery(galleryRef, momentId, extend);
+  // Rebinds whenever the list changes: an edit in place can turn a lone
+  // video (no gallery element) into a grid, or the grid into one video.
+  const galleryKey = `${momentId}:${tiles.map(tileKey).join(",")}`;
+  usePhotoSwipeGallery(galleryRef, galleryKey, extend);
 
   const [first] = tiles;
   if (!first) return null;
   if (tiles.length === 1 && first.type === "video") {
     return <MomentVideo video={first.video} />;
   }
-  const { columns, shown, more } = momentImageLayout(tiles.length);
+  const { columns, shown, more } = momentGridLayout(tiles.length);
 
   return (
     <div ref={galleryRef}>
@@ -146,7 +149,9 @@ export function MomentMedia({
 }
 
 function tileKey(tile: MomentTile, index: number) {
-  return tile.type === "image" ? `image-${tile.image.key}` : `video-${index}`;
+  return tile.type === "image"
+    ? `image-${tile.image.key}`
+    : `video-${index}-${tile.tile.href}`;
 }
 
 function imageAlt(index: number, count: number) {

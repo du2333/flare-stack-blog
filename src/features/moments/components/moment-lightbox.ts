@@ -54,6 +54,21 @@ export function momentVideoLightbox(
     let slides: VideoSlides | null = null;
     let autoPlayIndex = -1;
     const { options } = lightbox;
+    // What this lightbox shows, so closing it can stop and drop exactly that.
+    const shown = new Map<HTMLElement, MomentVideoAttachment>();
+    const show = (
+      element: HTMLElement,
+      video: MomentVideoAttachment,
+      playing: boolean,
+    ) => {
+      if (!slides) return;
+      slides.show(element, video, playing);
+      shown.set(element, video);
+    };
+    const remove = (element: HTMLElement) => {
+      slides?.remove(element);
+      shown.delete(element);
+    };
 
     options.children = MOMENT_GALLERY_ITEMS;
     options.mainClass = MOMENT_VIDEO_LIGHTBOX_CLASS;
@@ -94,10 +109,8 @@ export function momentVideoLightbox(
     // A neighbour shows its poster while it slides in.
     lightbox.on("contentAppend", ({ content }) => {
       const video = content.data.momentVideo as MomentVideoAttachment;
-      if (!video || !content.element || !slides) return;
-      if (!slides.isShown(content.element)) {
-        slides.show(content.element, video, false);
-      }
+      if (!video || !content.element) return;
+      if (!shown.has(content.element)) show(content.element, video, false);
     });
 
     lightbox.on("contentActivate", ({ content }) => {
@@ -105,26 +118,47 @@ export function momentVideoLightbox(
       const opened = content.index === autoPlayIndex;
       autoPlayIndex = -1;
       const video = content.data.momentVideo as MomentVideoAttachment;
-      if (!video || !content.element || !slides) return;
-      if (opened) slides.show(content.element, video, true);
-      else if (!slides.isShown(content.element)) {
-        slides.show(content.element, video, false);
-      }
+      if (!video || !content.element) return;
+      if (opened) show(content.element, video, true);
+      else if (!shown.has(content.element)) show(content.element, video, false);
     });
 
     lightbox.on("contentDeactivate", ({ content }) => {
       const video = content.data.momentVideo as MomentVideoAttachment;
-      if (video && content.element) slides?.show(content.element, video, false);
+      if (video && content.element) show(content.element, video, false);
     });
 
+    // While open, PhotoSwipe drops slides it no longer keeps.
     lightbox.on("contentDestroy", ({ content }) => {
-      if (content.data.momentVideo && content.element) {
-        slides?.remove(content.element);
+      if (content.element && shown.has(content.element)) {
+        remove(content.element);
       }
     });
 
     // At once, not after the closing animation.
-    lightbox.on("close", () => slides?.stopAll());
+    lightbox.on("close", () => {
+      for (const [element, video] of shown) show(element, video, false);
+    });
+
+    // PhotoSwipe stops listening before it destroys its slides, so the
+    // handler above never sees them go when the lightbox closes or the
+    // gallery unmounts with it open: drop every root here.
+    lightbox.on("destroy", () => {
+      for (const element of shown.keys()) remove(element);
+    });
+
+    // On a Direct Video's controls the arrow keys seek; they do not change
+    // the slide. Escape still closes.
+    lightbox.on("keydown", (event) => {
+      const { key, target } = event.originalEvent;
+      if (
+        key.startsWith("Arrow") &&
+        target instanceof HTMLVideoElement &&
+        target.closest(`.${VIDEO_SLIDE_CLASS}`)
+      ) {
+        event.preventDefault();
+      }
+    });
 
     // The player and the link under it take their own pointers, as an
     // iframe does anyway: no swipe starts on them.

@@ -18,9 +18,9 @@ import {
 import type { MomentVideo } from "@/lib/db/schema";
 
 /** Tiles a Moment's grid shows; the rest open in the lightbox only. */
-export const MOMENT_GRID_IMAGES_MAX = 9;
+export const MOMENT_GRID_TILES_MAX = 9;
 
-export interface MomentImageLayout {
+export interface MomentGridLayout {
   /** Columns of the grid: 1 is one large image keeping its ratio. */
   columns: 1 | 2 | 3;
   /** Tiles drawn in the grid. */
@@ -34,8 +34,8 @@ export interface MomentImageLayout {
  * columns, five to nine in three, and past nine the first nine with the rest
  * counted. Images and videos count alike.
  */
-export function momentImageLayout(count: number): MomentImageLayout {
-  const shown = Math.min(count, MOMENT_GRID_IMAGES_MAX);
+export function momentGridLayout(count: number): MomentGridLayout {
+  const shown = Math.min(count, MOMENT_GRID_TILES_MAX);
   const columns = shown <= 1 ? 1 : shown <= 4 ? 2 : 3;
   return { columns, shown, more: count - shown };
 }

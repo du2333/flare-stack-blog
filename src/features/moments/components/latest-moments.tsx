@@ -5,7 +5,7 @@ import { MomentTimeText } from "@/features/moments/components/moment-time";
 import { latestMomentsQuery } from "@/features/moments/queries";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
 import { momentKindName } from "@/features/moments/utils/moment-attachments";
-import { momentTiles } from "@/features/moments/utils/moment-images";
+import { momentTiles } from "@/features/moments/utils/moment-tiles";
 import {
   getPublicImageSrc,
   getPublicImageSrcSet,

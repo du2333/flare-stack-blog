@@ -11,19 +11,12 @@ import {
 
 // What the browser shows is checked in a browser; this is the wiring.
 const slides = vi.hoisted(() => ({
-  shown: new Set<HTMLElement>(),
   show: vi.fn(),
   remove: vi.fn(),
-  stopAll: vi.fn(),
 }));
 vi.mock("./moment-video-slide", () => ({
-  isShown: (element: HTMLElement) => slides.shown.has(element),
-  show: (element: HTMLElement, ...rest: Array<unknown>) => {
-    slides.shown.add(element);
-    slides.show(element, ...rest);
-  },
+  show: slides.show,
   remove: slides.remove,
-  stopAll: slides.stopAll,
 }));
 
 const VIDEO: MomentVideoAttachment = {
@@ -72,7 +65,6 @@ function videoContent(index: number) {
 }
 
 beforeEach(() => {
-  slides.shown.clear();
   vi.clearAllMocks();
 });
 
@@ -158,10 +150,52 @@ it("plays the video opened from its tile, and one reached later only on a click"
     ),
   ).toEqual([]);
 
-  fire("close");
-  expect(slides.stopAll).toHaveBeenCalled();
+  // Dropped while open, it is unmounted.
   fire("contentDestroy", { content: neighbour });
   expect(slides.remove).toHaveBeenCalledWith(neighbour.element);
+});
+
+it("stops every slide as it closes and unmounts them all when destroyed", async () => {
+  const { options, fire } = fakeLightbox();
+  options.index = 1;
+  await (options.openPromise as () => Promise<void>)();
+  fire("beforeOpen");
+  const opened = videoContent(1);
+  const neighbour = videoContent(3);
+  for (const content of [opened, neighbour]) {
+    fire("contentLoad", { content });
+    fire("contentAppend", { content });
+  }
+  fire("contentActivate", { content: opened });
+  slides.show.mockClear();
+
+  fire("close");
+  expect(slides.show.mock.calls).toEqual([
+    [opened.element, VIDEO, false],
+    [neighbour.element, VIDEO, false],
+  ]);
+
+  // PhotoSwipe stops listening before it destroys its slides, so this is
+  // the last word: no root outlives the lightbox.
+  fire("destroy");
+  expect(slides.remove.mock.calls).toEqual([
+    [opened.element],
+    [neighbour.element],
+  ]);
+});
+
+it("lets the arrow keys seek on a Direct Video's controls, and Escape close", () => {
+  const { fire } = fakeLightbox();
+  const slide = document.createElement("div");
+  slide.className = "moment-video-slide";
+  const video = document.createElement("video");
+  slide.append(video);
+  const key = (name: string, target: EventTarget) =>
+    fire("keydown", { originalEvent: { key: name, target } });
+  expect(key("ArrowRight", video)).toBe(true);
+  expect(key("ArrowLeft", video)).toBe(true);
+  expect(key("Escape", video)).toBe(false);
+  expect(key("ArrowRight", slide)).toBe(false);
 });
 
 it("leaves image slides to PhotoSwipe", async () => {

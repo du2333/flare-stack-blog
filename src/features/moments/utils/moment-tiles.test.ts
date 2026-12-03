@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  momentImageLayout,
+  momentGridLayout,
   momentTiles,
   momentVideoTile,
   singleImageBox,
-} from "./moment-images";
+} from "./moment-tiles";
 
 describe("singleImageBox", () => {
   it("reserves a landscape box capped by height and width", () => {
@@ -48,14 +48,14 @@ describe("singleImageBox", () => {
   });
 });
 
-describe("momentImageLayout", () => {
+describe("momentGridLayout", () => {
   it("shows one image large", () => {
-    expect(momentImageLayout(1)).toEqual({ columns: 1, shown: 1, more: 0 });
+    expect(momentGridLayout(1)).toEqual({ columns: 1, shown: 1, more: 0 });
   });
 
   it("uses two columns for two to four images", () => {
     for (const count of [2, 3, 4]) {
-      expect(momentImageLayout(count)).toEqual({
+      expect(momentGridLayout(count)).toEqual({
         columns: 2,
         shown: count,
         more: 0,
@@ -65,7 +65,7 @@ describe("momentImageLayout", () => {
 
   it("uses three columns for five to nine images", () => {
     for (const count of [5, 6, 9]) {
-      expect(momentImageLayout(count)).toEqual({
+      expect(momentGridLayout(count)).toEqual({
         columns: 3,
         shown: count,
         more: 0,
@@ -74,8 +74,8 @@ describe("momentImageLayout", () => {
   });
 
   it("counts the images past nine", () => {
-    expect(momentImageLayout(10)).toEqual({ columns: 3, shown: 9, more: 1 });
-    expect(momentImageLayout(50)).toEqual({ columns: 3, shown: 9, more: 41 });
+    expect(momentGridLayout(10)).toEqual({ columns: 3, shown: 9, more: 1 });
+    expect(momentGridLayout(50)).toEqual({ columns: 3, shown: 9, more: 41 });
   });
 });
 
@@ -199,19 +199,19 @@ describe("momentTiles", () => {
         ),
         640,
       ).length;
-    expect(momentImageLayout(mixed(2))).toEqual({
+    expect(momentGridLayout(mixed(2))).toEqual({
       columns: 2,
       shown: 2,
       more: 0,
     });
-    expect(momentImageLayout(mixed(4)).columns).toBe(2);
-    expect(momentImageLayout(mixed(5)).columns).toBe(3);
-    expect(momentImageLayout(mixed(9))).toEqual({
+    expect(momentGridLayout(mixed(4)).columns).toBe(2);
+    expect(momentGridLayout(mixed(5)).columns).toBe(3);
+    expect(momentGridLayout(mixed(9))).toEqual({
       columns: 3,
       shown: 9,
       more: 0,
     });
-    expect(momentImageLayout(mixed(12))).toEqual({
+    expect(momentGridLayout(mixed(12))).toEqual({
       columns: 3,
       shown: 9,
       more: 3,

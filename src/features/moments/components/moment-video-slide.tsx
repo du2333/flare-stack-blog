@@ -7,18 +7,19 @@ import "./moment-lightbox.css";
 
 /*
  * The video slides of a Moment's lightbox, loaded as it opens
- * (`momentVideoLightbox`). Each slide element holds a React root of its own
- * with the card's inline player in it.
+ * (`momentVideoLightbox`, which also decides when each is shown, stopped and
+ * removed). Each slide element holds a React root of its own with the
+ * card's inline player in it.
  */
 
-const slides = new Map<
-  HTMLElement,
-  { root: Root; video: MomentVideoAttachment }
->();
+const roots = new Map<HTMLElement, Root>();
 
-/** Whether `element` already shows a player or its poster. */
-export function isShown(element: HTMLElement) {
-  return slides.has(element);
+/**
+ * How many slides hold a root, in every lightbox on the page: none once
+ * they have closed (a browser check reads it).
+ */
+export function shownCount() {
+  return roots.size;
 }
 
 /**
@@ -30,19 +31,14 @@ export function show(
   video: MomentVideoAttachment,
   playing: boolean,
 ) {
-  slides.get(element)?.root.unmount();
+  roots.get(element)?.unmount();
   const root = createRoot(element);
-  slides.set(element, { root, video });
+  roots.set(element, root);
   flushSync(() => root.render(createElement(MomentVideo, { video, playing })));
 }
 
-/** Empties `element`, as PhotoSwipe drops its slide. */
+/** Unmounts what `element` shows and forgets it. */
 export function remove(element: HTMLElement) {
-  slides.get(element)?.root.unmount();
-  slides.delete(element);
-}
-
-/** Puts every slide's poster back, as the lightbox closes. */
-export function stopAll() {
-  for (const [element, { video }] of slides) show(element, video, false);
+  roots.get(element)?.unmount();
+  roots.delete(element);
 }
