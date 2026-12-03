@@ -3,6 +3,7 @@ import { Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { siteDomainQuery } from "@/features/config/queries";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
+import { momentKindName } from "@/features/moments/utils/moment-attachments";
 import { momentTitle } from "@/features/moments/utils/moment-share";
 import { buildCanonicalUrl } from "@/lib/seo";
 import { shareLink } from "@/lib/share";
@@ -22,10 +23,7 @@ export function MomentShareButton({ moment }: { moment: PublicMoment }) {
       className="w-fit"
       onClick={() =>
         void shareLink({
-          title: momentTitle(
-            moment,
-            moment.video ? m.moments_video_only() : m.moments_image_only(),
-          ),
+          title: momentTitle(moment, momentKindName(moment)),
           url: buildCanonicalUrl(domain, `/moments/${moment.id}`),
         })
       }

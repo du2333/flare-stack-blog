@@ -1,7 +1,13 @@
-import { ChevronLeft, ChevronRight, Clock, Play, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Pencil,
+  Play,
+  X,
+} from "lucide-react";
 import type { DragEvent } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useLayoutEffect, useRef, useState } from "react";
 import { FloatingPopover } from "@/components/ui/floating-popover";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,15 +17,8 @@ import type { useMediaPicker } from "@/features/media/components/media-library/h
 import type { MediaAsset } from "@/features/media/components/media-library/types";
 import { getPublicImageSrc } from "@/features/media/utils/media.utils";
 import type { MomentImage } from "@/features/moments/schema/moments.schema";
-import {
-  momentImageLayout,
-  singleImageBox,
-} from "@/features/moments/utils/moment-images";
-import { MOMENT_IMAGES_MAX } from "@/features/moments/utils/moment-rules";
-import {
-  directVideoHost,
-  videoProviderName,
-} from "@/features/posts/components/content/video-embed";
+import { MOMENT_ATTACHMENTS_MAX } from "@/features/moments/utils/moment-rules";
+import { videoProviderName } from "@/features/posts/components/content/video-embed";
 import type { ResolveDirectVideo } from "@/features/posts/editor/extensions/video/use-direct-video-lookup";
 import { VideoEditorPanel } from "@/features/posts/editor/extensions/video/video-editor-panel";
 import type {
@@ -27,7 +26,6 @@ import type {
   VideoSource,
 } from "@/features/posts/utils/video-source";
 import {
-  formatVideoDuration,
   videoCoverUrl,
   videoPageUrl,
   videoThumbnailUrl,
@@ -35,7 +33,13 @@ import {
 import { orpcClient } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
-import type { DraftVideo } from "./moment-draft";
+import type {
+  DraftAttachment,
+  DraftVideo,
+  ReadableDraftVideo,
+  StripItem,
+} from "./moment-draft";
+import { tileKeys } from "./moment-draft";
 
 /** A Media item, library or just uploaded, as an image of a Moment. */
 export function momentImageOf(asset: MomentImage): MomentImage {
@@ -47,46 +51,92 @@ export function momentImageOf(asset: MomentImage): MomentImage {
   };
 }
 
-/** A file on its way to becoming one of the draft's images. */
-export interface PendingImage {
-  id: number;
-  /** The file as the browser shows it, for a preview before it is Media. */
-  preview: string | null;
-  state: "queued" | "uploading";
-}
+/** Where an upload is: waiting for its turn or sending. */
+export type UploadState = "queued" | "uploading";
 
-/** Marks a drag of one of the draft's own images; dropped files carry no such type. */
-const MOMENT_IMAGE_DRAG_TYPE = "application/x-moment-image";
-
-type Tile =
-  | { kind: "image"; key: string; image: MomentImage; index: number }
-  | { kind: "pending"; key: string; pending: PendingImage };
+/** Marks a drag of one of the strip's own tiles; dropped files carry no such type. */
+const MOMENT_TILE_DRAG_TYPE = "application/x-moment-attachment";
 
 const TILE_BUTTON_CLASS =
   "size-6 bg-black/45 text-white hover:bg-black/60 hover:text-white";
 
+/** The last part of an address, which tells one file from another. */
+function addressTail(address: string) {
+  try {
+    const url = new URL(address);
+    const last = url.pathname.split("/").filter(Boolean).pop();
+    return last ? decodeURIComponent(last) : url.hostname;
+  } catch {
+    return address;
+  }
+}
+
 /**
- * The draft's images as the public page lays them out, only small: one
- * large, two to four in two columns, five to nine in three. Past nine the
- * ninth carries +N and opens the rest, so every image can still be moved or
- * removed. Files still uploading sit after the images, each with its own
- * state. An image is dragged to where it should be, or moved a place at a
- * time with the buttons on it.
+ * What a video tile shows of a video: its still and the name to tell it by,
+ * its title or, until the server has looked one up, a short form of its
+ * address (the provider and the video, or the file).
  */
-export function MomentImageGrid({
-  images,
-  pending,
+function videoTileOf(video: DraftVideo) {
+  if (video.kind === "unreadable") {
+    return {
+      thumbnail: null,
+      title: m.moment_admin_attachment_video_unreadable(),
+    };
+  }
+  if (video.kind === "provider") {
+    const { source, meta } = video;
+    return {
+      thumbnail: meta.cover
+        ? videoCoverUrl(meta.cover, 240)
+        : videoThumbnailUrl(source),
+      title:
+        meta.title ?? `${videoProviderName(source.provider)} ${source.videoId}`,
+    };
+  }
+  const { video: direct } = video;
+  return {
+    thumbnail: direct.cover,
+    title: direct.title ?? addressTail(direct.pageUrl ?? direct.src),
+  };
+}
+
+/** What names an item to a screen reader: its place and kind. */
+function itemName(item: DraftAttachment, index: number) {
+  return item.type === "image"
+    ? m.moment_admin_attachment_image_name({ index: index + 1 })
+    : m.moment_admin_attachment_video_name({
+        index: index + 1,
+        title: videoTileOf(item.video).title,
+      });
+}
+
+/**
+ * The draft's attachments as one strip, in the order the Moment will show
+ * them: images and videos as tiles of one size. A video tile carries its
+ * still, a play mark and its title or address; a file still uploading holds
+ * its place with its own state. A tile is dragged to where it should be, or
+ * moved a place at a time with the buttons on it, past tiles of the other
+ * kind too, and each tile has its own remove button. A video tile that can
+ * be read also opens the video panel, filled with it: by a click on the tile
+ * or by the edit button on it.
+ */
+export function MomentAttachmentStrip({
+  items,
+  uploads,
   disabled,
   onRemove,
   onMove,
+  onEditVideo,
 }: {
-  images: ReadonlyArray<MomentImage>;
-  pending: ReadonlyArray<PendingImage>;
+  items: ReadonlyArray<StripItem>;
+  /** The state of each upload still under way, by the id its place has. */
+  uploads: ReadonlyMap<number, UploadState>;
   disabled: boolean;
-  onRemove: (key: string) => void;
+  onRemove: (index: number) => void;
   onMove: (from: number, to: number) => void;
+  /** Asks to change the video at `index`; `tile` is where to anchor the panel. */
+  onEditVideo: (index: number, tile: HTMLElement) => void;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -96,32 +146,7 @@ export function MomentImageGrid({
     key: string;
     direction: "earlier" | "later";
   } | null>(null);
-
-  const tiles: Array<Tile> = [
-    ...images.map((image, index): Tile => ({
-      kind: "image",
-      key: image.key,
-      image,
-      index,
-    })),
-    ...pending.map((item): Tile => ({
-      kind: "pending",
-      key: `pending-${item.id}`,
-      pending: item,
-    })),
-  ];
-  const layout = momentImageLayout(tiles.length);
-  const expanded = showAll && layout.more > 0;
-  const shown = expanded ? tiles : tiles.slice(0, layout.shown);
-  const columns = expanded ? 3 : layout.columns;
-  const hiddenPending = expanded
-    ? 0
-    : tiles.slice(layout.shown).filter((tile) => tile.kind === "pending")
-        .length;
-
-  useEffect(() => {
-    if (layout.more === 0) setShowAll(false);
-  }, [layout.more]);
+  const keys = tileKeys(items);
 
   useLayoutEffect(() => {
     const request = refocus.current;
@@ -143,10 +168,10 @@ export function MomentImageGrid({
   const moveBy = (index: number, step: -1 | 1) => {
     const to = index + step;
     refocus.current = {
-      key: images[index].key,
+      key: keys[index],
       direction: step < 0 ? "earlier" : "later",
     };
-    setAnnouncement(m.moment_admin_image_moved({ position: to + 1 }));
+    setAnnouncement(m.moment_admin_attachment_moved({ position: to + 1 }));
     onMove(index, to);
   };
 
@@ -155,121 +180,114 @@ export function MomentImageGrid({
     setOverKey(null);
   };
 
-  const dropOn = (event: DragEvent, target: Tile) => {
+  const dropOn = (event: DragEvent, to: number) => {
     if (dragKey === null) return;
     event.preventDefault();
-    const from = images.findIndex((image) => image.key === dragKey);
-    if (target.kind === "image" && from >= 0) onMove(from, target.index);
+    const from = keys.indexOf(dragKey);
+    if (from >= 0) onMove(from, to);
     endDrag();
   };
 
-  const single = columns === 1 && shown.length === 1;
-
   return (
     <div className="flex flex-col gap-1.5">
-      <ul
-        ref={listRef}
-        className={cn(
-          "grid gap-1",
-          single
-            ? "w-full max-w-xs grid-cols-1 justify-items-start"
-            : cn("max-w-xs", columns === 2 ? "grid-cols-2" : "grid-cols-3"),
-        )}
-      >
-        {shown.map((tile, position) => {
-          const covered =
-            !expanded && layout.more > 0 && position === shown.length - 1;
-          const isImage = tile.kind === "image";
-          const index = isImage ? tile.index : -1;
-          const canMove = isImage && images.length > 1 && !disabled && !covered;
+      <ul ref={listRef} className="flex flex-wrap gap-1.5">
+        {items.map((item, index) => {
+          const key = keys[index];
+          const name = item.type === "pending" ? "" : itemName(item, index);
+          const movable = item.type !== "pending" && !disabled;
+          const video = item.type === "video" ? videoTileOf(item.video) : null;
+          const editable =
+            item.type === "video" &&
+            item.video.kind !== "unreadable" &&
+            !disabled;
           return (
             <li
-              key={tile.key}
-              data-tile={tile.key}
-              draggable={isImage && !disabled && !covered}
+              key={key}
+              data-tile={key}
+              draggable={movable}
+              // The edit button is the keyboard's way in; a click anywhere
+              // else on the tile does the same.
+              onClick={(event) => {
+                if (!editable) return;
+                if ((event.target as Element).closest("button")) return;
+                onEditVideo(index, event.currentTarget);
+              }}
               onDragStart={(event) => {
-                if (!isImage) return;
                 event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData(MOMENT_IMAGE_DRAG_TYPE, tile.key);
-                setDragKey(tile.key);
+                event.dataTransfer.setData(MOMENT_TILE_DRAG_TYPE, key);
+                setDragKey(key);
               }}
               onDragOver={(event) => {
-                if (dragKey === null || !isImage) return;
+                if (dragKey === null) return;
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";
-                if (overKey !== tile.key) setOverKey(tile.key);
+                if (overKey !== key) setOverKey(key);
               }}
               onDragLeave={() => {
-                if (overKey === tile.key) setOverKey(null);
+                if (overKey === key) setOverKey(null);
               }}
-              onDrop={(event) => dropOn(event, tile)}
+              onDrop={(event) => dropOn(event, index)}
               onDragEnd={endDrag}
-              style={
-                single && isImage
-                  ? singleImageBox(tile.image.width, tile.image.height, "11rem")
-                      .style
-                  : undefined
-              }
               className={cn(
-                "group relative overflow-hidden rounded-lg bg-(--theme-tonal-bg)",
-                single
-                  ? "max-w-full rounded-xl"
-                  : columns === 2
-                    ? "aspect-4/3"
-                    : "aspect-square",
-                isImage && !disabled && !covered && "cursor-grab",
-                dragKey === tile.key && "opacity-40",
-                overKey === tile.key &&
-                  dragKey !== tile.key &&
+                // Three to a row on a phone, a fixed size from sm up.
+                "group relative aspect-square w-[calc((100%-0.75rem)/3)] shrink-0 overflow-hidden rounded-lg bg-(--theme-tonal-bg) sm:w-24",
+                movable && "cursor-grab",
+                dragKey === key && "opacity-40",
+                overKey === key &&
+                  dragKey !== key &&
                   "ring-2 ring-(--theme-accent)",
               )}
             >
-              {tile.kind === "image" ? (
+              {item.type === "image" ? (
                 <img
-                  src={getPublicImageSrc(tile.image.url, 400)}
-                  alt={m.moment_admin_image_alt({ index: index + 1 })}
+                  src={getPublicImageSrc(item.image.url, 400)}
+                  alt={name}
                   loading="lazy"
                   draggable={false}
-                  className={
-                    single
-                      ? "block size-full object-contain"
-                      : "absolute inset-0 size-full object-cover"
-                  }
+                  className="absolute inset-0 size-full object-cover"
+                />
+              ) : null}
+              {video ? (
+                <VideoTile cover={video.thumbnail} title={video.title} />
+              ) : null}
+              {item.type === "pending" ? (
+                <PendingTile
+                  item={item}
+                  state={uploads.get(item.id) ?? "queued"}
                 />
               ) : (
-                <PendingTile pending={tile.pending} single={single} />
-              )}
-              {covered ? (
-                <button
-                  type="button"
-                  aria-label={m.moment_admin_images_expand({
-                    count: tiles.length,
-                  })}
-                  onClick={() => setShowAll(true)}
-                  className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/55 text-lg font-bold text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-accent)"
-                >
-                  +{layout.more}
-                  {hiddenPending > 0 ? <Spinner size={14} /> : null}
-                </button>
-              ) : isImage ? (
                 <>
                   <IconButton
                     size="sm"
-                    label={m.moment_admin_image_remove({ index: index + 1 })}
+                    label={m.moment_admin_attachment_remove({ name })}
                     disabled={disabled}
-                    onClick={() => onRemove(tile.image.key)}
+                    onClick={() => onRemove(index)}
                     className={cn("absolute top-1 right-1", TILE_BUTTON_CLASS)}
                   >
                     <X size={14} />
                   </IconButton>
-                  {canMove ? (
-                    <div className="pointer-coarse:opacity-100 absolute inset-x-1 bottom-1 flex justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                  {editable ? (
+                    <IconButton
+                      size="sm"
+                      label={m.moment_admin_attachment_edit({ name })}
+                      onClick={(event) => {
+                        const tile = event.currentTarget.closest("li");
+                        if (tile) onEditVideo(index, tile);
+                      }}
+                      className={cn(
+                        "pointer-coarse:opacity-100 absolute top-1 left-1 opacity-0 transition-opacity focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
+                        TILE_BUTTON_CLASS,
+                      )}
+                    >
+                      <Pencil size={13} />
+                    </IconButton>
+                  ) : null}
+                  {items.length > 1 && !disabled ? (
+                    <div className="pointer-coarse:opacity-100 absolute inset-x-1 top-1/2 flex -translate-y-1/2 justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                       <IconButton
                         size="sm"
                         data-move="earlier"
-                        label={m.moment_admin_image_move_earlier({
-                          index: index + 1,
-                        })}
+                        label={m.moment_admin_attachment_move_earlier({ name })}
                         disabled={index === 0}
                         onClick={() => moveBy(index, -1)}
                         className={TILE_BUTTON_CLASS}
@@ -279,10 +297,8 @@ export function MomentImageGrid({
                       <IconButton
                         size="sm"
                         data-move="later"
-                        label={m.moment_admin_image_move_later({
-                          index: index + 1,
-                        })}
-                        disabled={index === images.length - 1}
+                        label={m.moment_admin_attachment_move_later({ name })}
+                        disabled={index === items.length - 1}
                         onClick={() => moveBy(index, 1)}
                         className={TILE_BUTTON_CLASS}
                       >
@@ -291,21 +307,11 @@ export function MomentImageGrid({
                     </div>
                   ) : null}
                 </>
-              ) : null}
+              )}
             </li>
           );
         })}
       </ul>
-      {expanded ? (
-        <Button
-          size="sm"
-          variant="plain"
-          className="w-fit"
-          onClick={() => setShowAll(false)}
-        >
-          {m.moment_admin_images_collapse()}
-        </Button>
-      ) : null}
       <span role="status" className="sr-only">
         {announcement}
       </span>
@@ -313,16 +319,48 @@ export function MomentImageGrid({
   );
 }
 
+/** A video: its still, a play mark and the name that tells it from another. */
+function VideoTile({ cover, title }: { cover: string | null; title: string }) {
+  return (
+    <>
+      {cover ? (
+        <img
+          src={cover}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : (
+        <span className="absolute inset-0 bg-linear-to-br from-(--theme-accent)/40 via-neutral-800 to-neutral-900" />
+      )}
+      {/* The play mark sits in the corner, clear of the buttons mid-tile. */}
+      <span className="pointer-events-none absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+        <Play size={9} fill="currentColor" strokeWidth={0} />
+      </span>
+      {/* The padding is on the outer span: a clamped span shows a third line in its own. */}
+      <span
+        title={title}
+        className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 to-transparent pt-4 pr-7 pb-1 pl-1.5 text-[11px] leading-tight break-all text-white"
+      >
+        <span className="line-clamp-2">{title}</span>
+      </span>
+    </>
+  );
+}
+
 /** A file not yet Media: its own picture, dimmed, with where its upload is. */
 function PendingTile({
-  pending,
-  single,
+  item,
+  state,
 }: {
-  pending: PendingImage;
-  single: boolean;
+  item: Extract<StripItem, { type: "pending" }>;
+  state: UploadState;
 }) {
   const label =
-    pending.state === "uploading"
+    state === "uploading"
       ? m.moment_admin_image_uploading()
       : m.moment_admin_image_queued();
   return (
@@ -330,18 +368,18 @@ function PendingTile({
       role="status"
       aria-label={label}
       title={label}
-      className={cn("relative", single ? "size-28" : "size-full")}
+      className="absolute inset-0"
     >
-      {pending.preview ? (
+      {item.preview ? (
         <img
-          src={pending.preview}
+          src={item.preview}
           alt=""
           draggable={false}
           className="absolute inset-0 size-full object-cover opacity-50"
         />
       ) : null}
       <span className="absolute inset-0 flex items-center justify-center text-(--theme-accent)">
-        {pending.state === "uploading" ? (
+        {state === "uploading" ? (
           <Spinner size={20} />
         ) : (
           <Clock size={18} aria-hidden="true" />
@@ -367,7 +405,7 @@ export function MomentImagePopover({
   open: boolean;
   anchor: HTMLElement | null;
   library: ReturnType<typeof useMediaPicker>;
-  /** The draft holds as many images as a Moment shows. */
+  /** The draft holds as many attachments as a Moment holds. */
   full: boolean;
   onFiles: (files: Array<File>) => void;
   onSelect: (asset: MediaAsset) => void;
@@ -407,7 +445,7 @@ export function MomentImagePopover({
       />
       {full ? (
         <p className="px-1 text-xs fuwari-text-50">
-          {m.moment_admin_images_full({ limit: MOMENT_IMAGES_MAX })}
+          {m.moment_admin_attachments_full({ limit: MOMENT_ATTACHMENTS_MAX })}
         </p>
       ) : null}
     </FloatingPopover>
@@ -418,90 +456,11 @@ export function MomentImagePopover({
 const resolveDirectVideo: ResolveDirectVideo = (url) =>
   orpcClient.posts.admin.directVideo({ url });
 
-/** What a compact video card shows of a video. */
-function videoCardOf(video: DraftVideo) {
-  if (video.kind === "provider") {
-    const { source, meta } = video;
-    const provider =
-      videoProviderName(source.provider) +
-      (source.page ? ` · P${source.page}` : "");
-    return {
-      thumbnail: meta.cover
-        ? videoCoverUrl(meta.cover, 480)
-        : videoThumbnailUrl(source),
-      title: meta.title ?? videoPageUrl(source),
-      subtitle: provider,
-      duration: meta.duration,
-    };
-  }
-  const { video: direct } = video;
-  return {
-    thumbnail: direct.cover,
-    title: direct.title ?? direct.pageUrl ?? direct.src,
-    subtitle: directVideoHost(direct),
-    duration: direct.duration,
-  };
-}
-
-/**
- * The draft's video as a compact card: its still, title, where it is from and
- * its length, with a button that removes it. Changing it is the video icon's.
- */
-export function MomentVideoCard({
-  video,
-  disabled,
-  onRemove,
-}: {
-  video: DraftVideo;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
-  const card = videoCardOf(video);
-  return (
-    <div className="flex max-w-sm items-center gap-3 rounded-xl p-2 ring-1 ring-(--fuwari-input-border)">
-      <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg bg-neutral-800 text-white">
-        {card.thumbnail ? (
-          <img
-            src={card.thumbnail}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : (
-          <span className="absolute inset-0 bg-linear-to-br from-(--theme-accent)/40 via-neutral-800 to-neutral-900" />
-        )}
-        <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex size-7 items-center justify-center rounded-full bg-black/55 backdrop-blur-sm">
-            <Play size={12} fill="currentColor" strokeWidth={0} />
-          </span>
-        </span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium fuwari-text-90">
-          {card.title}
-        </span>
-        <span className="truncate text-xs fuwari-text-50">
-          {card.subtitle}
-          {card.duration ? ` · ${formatVideoDuration(card.duration)}` : ""}
-        </span>
-      </div>
-      <IconButton
-        label={m.moment_admin_video_remove()}
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        <X size={16} />
-      </IconButton>
-    </div>
-  );
-}
-
 /**
  * The post editor's video panel, outside the editor and in a popover: a
  * Bilibili or YouTube link, or a Direct Video looked up on the server, whose
- * length the panel reads from the file.
+ * length the panel reads from the file. Empty, it adds a video; filled with
+ * `video`, it changes that one, a Direct Video's title and poster included.
  */
 export function MomentVideoPopover({
   open,
@@ -514,7 +473,7 @@ export function MomentVideoPopover({
   open: boolean;
   anchor: HTMLElement | null;
   /** The video being changed, if there is one. */
-  video: DraftVideo | null;
+  video: ReadableDraftVideo | null;
   onApply: (source: VideoSource) => void;
   onApplyDirect: (video: DirectVideo) => void;
   onClose: () => void;
@@ -537,7 +496,9 @@ export function MomentVideoPopover({
       returnFocusOnEscape
       initialFocus={() => inputRef.current}
       role="dialog"
-      aria-label={m.moment_admin_add_video()}
+      aria-label={
+        video ? m.moment_admin_video_change() : m.moment_admin_add_video()
+      }
       className="w-96 max-w-[calc(100vw-1rem)] p-3"
     >
       <VideoEditorPanel

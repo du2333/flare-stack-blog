@@ -6,14 +6,16 @@ import { coercedDate } from "@/lib/orpc/dates";
 import { PathIdSchema } from "@/lib/orpc/path-ids";
 import {
   LATEST_MOMENTS_COUNT,
-  MOMENT_IMAGES_MAX,
+  MOMENT_ATTACHMENTS_MAX,
   MOMENT_TEXT_MAX_LENGTH,
+  MOMENT_VIDEOS_MAX,
   MOMENTS_PER_PAGE,
 } from "@/features/moments/utils/moment-rules";
 
 // ==================== what readers get ====================
 
 export const MomentImageSchema = z.object({
+  type: z.literal("image"),
   key: z
     .string()
     .describe(
@@ -30,6 +32,7 @@ export const MomentImageSchema = z.object({
 
 export const MomentVideoSchema = z
   .object({
+    type: z.literal("video"),
     provider: z
       .enum(["bilibili", "youtube", "direct"])
       .describe(
@@ -81,24 +84,26 @@ export const MomentVideoSchema = z
       ),
   })
   .describe(
-    "The Moment's video, with the attributes of a video block in a post body. The title, cover and length of a Bilibili or YouTube video were looked up when it was written.",
-  ) satisfies z.ZodType<MomentVideo>;
+    "A video, with the attributes of a video block in a post body. The title, cover and length of a Bilibili or YouTube video were looked up when it was written.",
+  ) satisfies z.ZodType<MomentVideo & { type: "video" }>;
+
+export const MomentAttachmentSchema = z.discriminatedUnion("type", [
+  MomentImageSchema,
+  MomentVideoSchema,
+]);
 
 export const PublicMomentSchema = z.object({
   id: z.number().int(),
   text: z
     .string()
     .describe(
-      "Plain text, possibly several lines; empty when the Moment is only images or a video. Readers see web addresses in it as links.",
+      "Plain text, possibly several lines; empty when the Moment is only attachments. Readers see web addresses in it as links.",
     ),
-  images: z
-    .array(MomentImageSchema)
+  attachments: z
+    .array(MomentAttachmentSchema)
     .describe(
-      "The images, in order; empty when the Moment has a video or none.",
+      `The images and videos, in the order readers see them after the text, told apart by type; empty when it has none. At most ${MOMENT_ATTACHMENTS_MAX}, of them at most ${MOMENT_VIDEOS_MAX} videos.`,
     ),
-  video: MomentVideoSchema.nullable().describe(
-    "The video, or null. A Moment never has both images and a video.",
-  ),
   postedAt: coercedDate.describe(
     "When the Moment was first posted. Edits never change it.",
   ),
@@ -164,14 +169,23 @@ const TEXT_RULES = `Plain text of at most ${MOMENT_TEXT_MAX_LENGTH} characters, 
 
 const MomentTextInputSchema = z.string().describe(TEXT_RULES);
 
-const MomentImagesInputSchema = z
-  .array(z.string().max(4096))
+const ImageAttachmentInputSchema = z
+  .strictObject({
+    type: z.literal("image"),
+    url: z
+      .string()
+      .max(4096)
+      .describe(
+        "The Media path, /images/{key}, alone or on the blog's own address; an image's url as a Moment answers it is one.",
+      ),
+  })
   .describe(
-    `The images, in order: up to ${MOMENT_IMAGES_MAX} Media paths, /images/{key} (alone or on the blog's own address). Each must be existing Media, or the save answers 400 MOMENT_IMAGE_NOT_FOUND; anything else, such as an image on another site, answers 400 MOMENT_IMAGE_INVALID. Upload an image as Media first. More than ${MOMENT_IMAGES_MAX} answers 400 MOMENT_TOO_MANY_IMAGES. An empty array means no images.`,
+    "An image. It must be existing Media, or the save answers 400 MOMENT_IMAGE_NOT_FOUND; anything else, such as an image on another site, answers 400 MOMENT_IMAGE_INVALID. Upload an image as Media first.",
   );
 
 const ProviderVideoInputSchema = z
   .strictObject({
+    type: z.literal("video"),
     url: z
       .string()
       .max(4096)
@@ -180,11 +194,12 @@ const ProviderVideoInputSchema = z
       ),
   })
   .describe(
-    "A Bilibili or YouTube video. The server looks up its title, cover and length once, when it is written, and leaves them empty when the site does not answer; writing the same video again keeps what was found.",
+    "A Bilibili or YouTube video. The server looks up its title, cover and length once, when it is written, and leaves them empty when the site does not answer; a video the Moment already has keeps what was found.",
   );
 
 const DirectVideoInputSchema = z
   .strictObject({
+    type: z.literal("video"),
     src: z.string().max(4096).describe("The video file, an https address."),
     poster: z
       .string()
@@ -207,41 +222,41 @@ const DirectVideoInputSchema = z
       .positive()
       .optional()
       .describe(
-        "The file's length in seconds, as read from the file; the server cannot read it. Stored as given. Left out, the length the Moment's video already had is kept while src stays the same, else it is unknown.",
+        "The file's length in seconds, as read from the file; the server cannot read it. Stored as given. Left out, the length a video of the Moment with the same src already had is kept, else it is unknown.",
       ),
   })
   .describe(
     "A Direct Video: a video file at any https address, played by the reader's browser. The server requests none of these addresses and stores them as given, so check them first. Every address must be https without a user name or password, or the save answers 400 MOMENT_VIDEO_INVALID.",
   );
 
-const MomentVideoInputSchema = z
-  .union([ProviderVideoInputSchema, DirectVideoInputSchema])
+const MomentAttachmentInputSchema = z.union([
+  ImageAttachmentInputSchema,
+  ProviderVideoInputSchema,
+  DirectVideoInputSchema,
+]);
+
+export const MomentAttachmentsInputSchema = z
+  .array(MomentAttachmentInputSchema)
   .describe(
-    "One video: { url } for Bilibili or YouTube, or { src, poster?, title?, page?, duration? } for a Direct Video. A Moment with a video has no images.",
+    `The images and videos, in the order readers see them, told apart by type: { type: "image", url } for an image; { type: "video", url } for a Bilibili or YouTube video, or { type: "video", src, poster?, title?, page?, duration? } for a Direct Video. Images and videos mix in any order. At most ${MOMENT_ATTACHMENTS_MAX} (400 MOMENT_TOO_MANY_ATTACHMENTS), of them at most ${MOMENT_VIDEOS_MAX} videos (400 MOMENT_TOO_MANY_VIDEOS). An empty array means none.`,
   );
 
 export const CreateMomentInputSchema = z.strictObject({
   text: MomentTextInputSchema.optional(),
-  images: MomentImagesInputSchema.optional(),
-  video: MomentVideoInputSchema.optional(),
+  attachments: MomentAttachmentsInputSchema.optional(),
 });
 
 const MomentChangesSchema = atLeastOneField(
   z.strictObject({
     text: MomentTextInputSchema.optional(),
-    images: MomentImagesInputSchema.optional(),
-    video: MomentVideoInputSchema.nullable()
-      .optional()
-      .describe(
-        "One video, as on create, or null for none. A Moment with a video has no images.",
-      ),
+    attachments: MomentAttachmentsInputSchema.optional(),
   }),
 );
 
 export const UpdateMomentInputSchema = z.strictObject({
   id: PathIdSchema,
   data: MomentChangesSchema.describe(
-    "The fields to change; at least one, or the request answers 400. A field left out keeps its value. To swap images for a video, send images: [] with the video, and video: null with images for the other way.",
+    "The fields to change; at least one, or the request answers 400. A field left out keeps its value. attachments, when stated, is the whole new list and replaces the one the Moment has.",
   ),
   saveToken: z
     .string()
@@ -263,8 +278,16 @@ export const MomentEditConflictDataSchema = z.object({
 
 export type PublicMoment = z.infer<typeof PublicMomentSchema>;
 export type AdminMoment = z.infer<typeof AdminMomentSchema>;
-export type MomentImage = z.infer<typeof MomentImageSchema>;
-export type MomentVideoInput = z.infer<typeof MomentVideoInputSchema>;
+export type MomentImageAttachment = z.infer<typeof MomentImageSchema>;
+/** An image's fields, without the `type` that marks it in a list. */
+export type MomentImage = Omit<MomentImageAttachment, "type">;
+export type MomentVideoAttachment = z.infer<typeof MomentVideoSchema>;
+export type MomentAttachment = z.infer<typeof MomentAttachmentSchema>;
+export type MomentAttachmentInput = z.infer<typeof MomentAttachmentInputSchema>;
+export type MomentVideoInput = Extract<
+  MomentAttachmentInput,
+  { type: "video" }
+>;
 export type CreateMomentInput = z.infer<typeof CreateMomentInputSchema>;
 export type UpdateMomentInput = z.infer<typeof UpdateMomentInputSchema>;
 export type MomentListResponse = z.infer<typeof MomentListResponseSchema>;

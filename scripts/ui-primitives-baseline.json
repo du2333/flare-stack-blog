@@ -18,7 +18,6 @@
   "src/features/media/components/media-library/components/media-picker.tsx": 1,
   "src/features/media/components/media-library/components/media-tile.tsx": 1,
   "src/features/media/components/media-library/index.tsx": 1,
-  "src/features/moments/components/admin/moment-media-fields.tsx": 1,
   "src/features/posts/components/content/code-block.tsx": 1,
   "src/features/posts/components/content/video-embed.tsx": 2,
   "src/features/posts/components/home-pagination.tsx": 2,

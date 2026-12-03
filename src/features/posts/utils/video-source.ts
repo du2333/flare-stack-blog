@@ -390,9 +390,16 @@ export function videoPageUrl(source: VideoSource): string {
   return url.toString();
 }
 
-/** A still for the video, where the provider has one at a fixed URL. */
-export function videoThumbnailUrl(source: VideoSource): string | null {
+/**
+ * A still for the video, where the provider has one at a fixed URL. The
+ * large one is 4:3 with bars above and below a 16:9 picture; the medium one
+ * is the picture alone, for a frame that crops it.
+ */
+export function videoThumbnailUrl(
+  source: VideoSource,
+  size: "large" | "medium" = "large",
+): string | null {
   return source.provider === "youtube"
-    ? `https://i.ytimg.com/vi/${source.videoId}/hqdefault.jpg`
+    ? `https://i.ytimg.com/vi/${source.videoId}/${size === "medium" ? "mqdefault" : "hqdefault"}.jpg`
     : null;
 }

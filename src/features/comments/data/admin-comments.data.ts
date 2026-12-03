@@ -15,6 +15,7 @@ import {
   adminAnswers,
   unrepliedVisitorComment,
 } from "@/features/dashboard/data/dashboard.data";
+import { momentStartsWithVideo } from "@/features/moments/data/moments.data";
 import { containsText } from "@/lib/db/text-match";
 import { CommentsTable, MomentsTable, PostsTable, user } from "@/lib/db/schema";
 
@@ -84,9 +85,7 @@ export async function listAdminComments(
         string | null
       >`case when ${postIsPublic} then ${PostsTable.publicSlug} end`,
       momentText: MomentsTable.text,
-      momentHasVideo: sql<number>`${MomentsTable.video} IS NOT NULL`.mapWith(
-        Boolean,
-      ),
+      momentStartsWithVideo,
       handled: sql<number>`${CommentsTable.handledAt} IS NOT NULL`.mapWith(
         Boolean,
       ),

@@ -42,8 +42,7 @@ afterEach(() => {
 const moment: PublicMoment = {
   id: 7,
   text: "words",
-  images: [],
-  video: null,
+  attachments: [],
   postedAt: new Date(0),
   updatedAt: new Date(0),
   commentCount: 2,

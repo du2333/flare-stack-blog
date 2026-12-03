@@ -20,29 +20,46 @@ function memory(initial?: string) {
   };
 }
 
+const imageA = { key: "a.png", url: "/images/a.png", width: 4, height: 3 };
+const imageB = {
+  key: "b.png",
+  url: "/images/b.png",
+  width: null,
+  height: null,
+};
+const direct = {
+  kind: "direct" as const,
+  video: {
+    src: "https://video.example/clip.mp4",
+    pageUrl: null,
+    title: "A clip",
+    cover: null,
+    duration: 95,
+  },
+};
+const provider = {
+  kind: "provider" as const,
+  source: {
+    provider: "youtube" as const,
+    videoId: "dQw4w9WgXcQ",
+    page: null,
+    start: 5,
+  },
+  meta: { title: null, cover: null, duration: null },
+};
+
 const withImages: MomentDraft = {
   text: "words",
-  images: [{ key: "a.png", url: "/images/a.png", width: 4, height: 3 }],
-  video: null,
+  attachments: [{ type: "image", image: imageA }],
 };
 
 const withVideo: MomentDraft = {
   text: "",
-  images: [],
-  video: {
-    kind: "direct",
-    video: {
-      src: "https://video.example/clip.mp4",
-      pageUrl: null,
-      title: "A clip",
-      cover: null,
-      duration: 95,
-    },
-  },
+  attachments: [{ type: "video", video: direct }],
 };
 
 describe("the stored draft of a new Moment", () => {
-  it("comes back as it was kept, images as Media paths and video as data", () => {
+  it("comes back as it was kept, images as Media paths and videos as data", () => {
     const storage = memory();
     saveStoredDraft(withImages, storage);
     expect(loadStoredDraft(storage)).toEqual(withImages);
@@ -51,23 +68,65 @@ describe("the stored draft of a new Moment", () => {
     expect(loadStoredDraft(storage)).toEqual(withVideo);
 
     saveStoredDraft(
-      {
-        text: "",
-        images: [],
-        video: {
-          kind: "provider",
-          source: {
-            provider: "youtube",
-            videoId: "dQw4w9WgXcQ",
-            page: null,
-            start: 5,
-          },
-          meta: { title: null, cover: null, duration: null },
-        },
-      },
+      { text: "", attachments: [{ type: "video", video: provider }] },
       storage,
     );
-    expect(loadStoredDraft(storage)?.video?.kind).toBe("provider");
+    expect(loadStoredDraft(storage)?.attachments[0]).toMatchObject({
+      type: "video",
+      video: { kind: "provider" },
+    });
+  });
+
+  it("keeps the list in order, images and videos interleaved", () => {
+    const storage = memory();
+    const list: MomentDraft = {
+      text: "mixed",
+      attachments: [
+        { type: "image", image: imageA },
+        { type: "video", video: direct },
+        { type: "image", image: imageB },
+        { type: "video", video: provider },
+        { type: "video", video: direct },
+      ],
+    };
+    saveStoredDraft(list, storage);
+    expect(loadStoredDraft(storage)).toEqual(list);
+  });
+
+  it("reloads a draft an earlier version kept, the video first", () => {
+    // Kept as images only, as a video only, and as images with one video.
+    expect(
+      loadStoredDraft(
+        memory(
+          '{"text":"words","images":[{"key":"a.png","url":"/images/a.png","width":4,"height":3}],"video":null}',
+        ),
+      ),
+    ).toEqual(withImages);
+    expect(
+      loadStoredDraft(
+        memory(
+          '{"text":"","images":[],"video":{"kind":"direct","video":{"src":"https://video.example/clip.mp4","pageUrl":null,"title":"A clip","cover":null,"duration":95}}}',
+        ),
+      ),
+    ).toEqual(withVideo);
+    expect(
+      loadStoredDraft(
+        memory(
+          JSON.stringify({
+            text: "both",
+            images: [imageA, imageB],
+            video: direct,
+          }),
+        ),
+      ),
+    ).toEqual({
+      text: "both",
+      attachments: [
+        { type: "video", video: direct },
+        { type: "image", image: imageA },
+        { type: "image", image: imageB },
+      ],
+    });
   });
 
   it("is removed when the draft is emptied or posted", () => {
@@ -81,17 +140,43 @@ describe("the stored draft of a new Moment", () => {
     expect(loadStoredDraft(storage)).toBeNull();
   });
 
-  it("is ignored when what is stored cannot be read", () => {
+  it("is ignored when what is stored fits no shape", () => {
     expect(loadStoredDraft(memory())).toBeNull();
     expect(loadStoredDraft(memory("not json"))).toBeNull();
     expect(loadStoredDraft(memory('{"text":1}'))).toBeNull();
-    // Images and a video together are not a Moment.
+    expect(loadStoredDraft(memory(JSON.stringify(EMPTY_DRAFT)))).toBeNull();
+    // An earlier draft with nothing in it, and lists of items that are none.
+    expect(
+      loadStoredDraft(memory('{"text":"","images":[],"video":null}')),
+    ).toBeNull();
     expect(
       loadStoredDraft(
-        memory(JSON.stringify({ ...withImages, video: withVideo.video })),
+        memory('{"text":"x","attachments":[{"type":"audio","src":"a"}]}'),
       ),
     ).toBeNull();
-    expect(loadStoredDraft(memory(JSON.stringify(EMPTY_DRAFT)))).toBeNull();
+    expect(
+      loadStoredDraft(
+        memory(
+          JSON.stringify({
+            text: "x",
+            attachments: [{ type: "image", image: { key: "" } }],
+          }),
+        ),
+      ),
+    ).toBeNull();
+    expect(
+      loadStoredDraft(
+        memory(
+          JSON.stringify({
+            text: "x",
+            attachments: Array.from({ length: 51 }, () => ({
+              type: "video",
+              video: direct,
+            })),
+          }),
+        ),
+      ),
+    ).toBeNull();
     expect(loadStoredDraft(null)).toBeNull();
   });
 

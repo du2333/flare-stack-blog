@@ -190,6 +190,9 @@ describe("video URLs", () => {
     expect(videoThumbnailUrl(youtube)).toBe(
       "https://i.ytimg.com/vi/5gIf0_xpFPI/hqdefault.jpg",
     );
+    expect(videoThumbnailUrl(youtube, "medium")).toBe(
+      "https://i.ytimg.com/vi/5gIf0_xpFPI/mqdefault.jpg",
+    );
     expect(videoThumbnailUrl(bilibili)).toBeNull();
   });
 });

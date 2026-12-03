@@ -164,16 +164,19 @@ export function DirectVideoPoster({
  * An embedded video in a post. It shows the poster until a reader plays it,
  * and only then loads the provider's player, so a post with videos opens as
  * fast as one without; a link to the video's page sits below for readers the
- * player does not work for.
+ * player does not work for. `playing` starts it at once (a lightbox slide
+ * opened from its tile).
  */
 export function VideoEmbed({
   source,
   meta,
+  playing: startPlaying = false,
 }: {
   source: VideoSource;
   meta?: VideoMeta;
+  playing?: boolean;
 }) {
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(startPlaying);
   const name = videoProviderName(source.provider);
 
   return (
@@ -222,10 +225,16 @@ export function VideoEmbed({
  * A Direct Video in a post. It shows the poster until a reader plays it, and
  * only then lets the browser load the file, so a post with videos downloads
  * none of them on opening; a link to the page the video came from sits below
- * when there is one.
+ * when there is one. `playing` starts it at once.
  */
-export function DirectVideoEmbed({ video }: { video: DirectVideo }) {
-  const [playing, setPlaying] = useState(false);
+export function DirectVideoEmbed({
+  video,
+  playing: startPlaying = false,
+}: {
+  video: DirectVideo;
+  playing?: boolean;
+}) {
+  const [playing, setPlaying] = useState(startPlaying);
 
   return (
     <figure className="not-prose my-6">

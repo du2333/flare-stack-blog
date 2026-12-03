@@ -73,7 +73,7 @@ The web address of a video file that the reader's browser plays itself, kept wit
 _Avoid_: Self-hosted video, uploaded video, external video, video link, 自托管视频, 上传的视频, 外链视频
 
 **Moment**:
-A short, untitled piece the **Admin** shares on the public Moments page: text, with either images or one **Video Embed**. It is public as soon as it is posted; editing or deleting it takes effect at once, and no history of it is kept. 中文叫「动态」.
+A short, untitled piece the **Admin** shares on the public Moments page: text, with images and **Video Embeds** in an order the Admin chooses. It is public as soon as it is posted; editing or deleting it takes effect at once, and no history of it is kept. 中文叫「动态」.
 _Avoid_: Status, tweet, note, memo, microblog, short post, 说说, 微博
 
 **Friend Link**:
@@ -222,7 +222,7 @@ _Avoid_: New commit, fork update
 - The title and poster of a **Direct Video** are read once, when it is embedded, and kept on the **Video Embed**; the Admin may change them. Readers never wait on the page or host they came from.
 - A **Moment** is not a **Post**. It has no title, slug, summary, **Category**, **Tags**, **Post Cover**, draft, **Public Content Snapshot** or **Post Revision**. Readers comment on it as on a **Published Post**.
 - Deleting a **Moment** deletes its **Comments** with it; no placeholders remain.
-- A **Moment** has text of at most 1000 characters, and either up to 50 images, which are **Media**, or one **Video Embed**, never both. It is never empty.
+- A **Moment** has text of at most 1000 characters and up to 50 attachments in the order the **Admin** chose, each an image, which is **Media**, or a **Video Embed**; at most 9 of them are videos. It is never empty. Readers see the attachments as one grid in that order, and a video plays in the lightbox a tile opens, or in place when it is the only attachment.
 - A **Moment** keeps the time it was posted; editing it does not change that time.
 - The public navigation and the home sidebar show **Moments** only once at least one exists; the **Admin** always sees the Moments page, to post the first one. The home sidebar shows the latest three.
 - Only an **Admin**, in the admin's own session or with an **API Key**, posts, edits or deletes a **Moment**.

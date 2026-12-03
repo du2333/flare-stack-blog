@@ -1,16 +1,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Image as ImageIcon, Play } from "lucide-react";
+import { ChevronRight, Images, Play } from "lucide-react";
 import { MomentTimeText } from "@/features/moments/components/moment-time";
 import { latestMomentsQuery } from "@/features/moments/queries";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
-import {
-  directVideoOf,
-  videoCoverUrl,
-  videoMetaOf,
-  videoSourceOf,
-  videoThumbnailUrl,
-} from "@/features/posts/utils/video-source";
+import { momentKindName } from "@/features/moments/utils/moment-attachments";
+import { momentTiles } from "@/features/moments/utils/moment-tiles";
 import {
   getPublicImageSrc,
   getPublicImageSrcSet,
@@ -22,51 +17,36 @@ import { m } from "@/paraglide/messages";
 
 const THUMBNAIL_WIDTH = PUBLIC_IMAGE_WIDTH.thumbnail;
 
-/** What stands beside an entry, after it in a list and before it in a row: the first image with its count, or a video mark. */
+/**
+ * What stands beside an entry, after it in a list and before it in a row:
+ * its first attachment, an image or a video's cover under a play mark, with
+ * the number of attachments when there is more than one.
+ */
 function Thumbnail({ moment }: { moment: PublicMoment }) {
-  const [first] = moment.images;
-  if (first) {
-    return (
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-lg">
-        <img
-          src={getPublicImageSrc(first.url, THUMBNAIL_WIDTH)}
-          srcSet={getPublicImageSrcSet(first.url, [THUMBNAIL_WIDTH])}
-          sizes="3.5rem"
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover"
-        />
-        {moment.images.length > 1 ? (
-          <span
-            title={m.moments_image_count({ count: moment.images.length })}
-            className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 text-[0.625rem] leading-4 font-medium text-white"
-          >
-            <ImageIcon size={10} aria-hidden="true" />
-            {moment.images.length}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
-  if (moment.video) {
-    const source = videoSourceOf(moment.video);
-    const cover = source
-      ? videoMetaOf(moment.video).cover
-      : directVideoOf(moment.video)?.cover;
-    const src = source
-      ? cover
-        ? videoCoverUrl(cover, THUMBNAIL_WIDTH * 2)
-        : videoThumbnailUrl(source)
-      : cover;
+  const tiles = momentTiles(moment.attachments, THUMBNAIL_WIDTH * 2);
+  const [first] = tiles;
+  if (!first) return null;
+  const count =
+    tiles.length > 1 ? (
+      <span
+        title={m.moments_media_count({ count: tiles.length })}
+        className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 text-[0.625rem] leading-4 font-medium text-white"
+      >
+        <Images size={10} aria-hidden="true" />
+        {tiles.length}
+      </span>
+    ) : null;
+
+  if (first.type === "video") {
+    const { cover } = first.tile;
     return (
       <div
         title={m.moments_video_badge()}
         className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-800 text-white"
       >
-        {src ? (
+        {cover ? (
           <img
-            src={src}
+            src={cover}
             alt=""
             loading="lazy"
             decoding="async"
@@ -74,24 +54,41 @@ function Thumbnail({ moment }: { moment: PublicMoment }) {
             className="absolute inset-0 size-full object-cover"
           />
         ) : null}
+        {/* With a count in the corner, the mark moves to the other one. */}
         <span
           className={
-            src
-              ? "relative inline-flex size-6 items-center justify-center rounded-full bg-black/55"
-              : "relative"
+            count
+              ? "absolute top-0.5 left-0.5 inline-flex size-4 items-center justify-center rounded bg-black/55"
+              : cover
+                ? "relative inline-flex size-6 items-center justify-center rounded-full bg-black/55"
+                : "relative"
           }
         >
           <Play
-            size={src ? 12 : 20}
+            size={count ? 10 : cover ? 12 : 20}
             fill="currentColor"
             strokeWidth={0}
             aria-hidden="true"
           />
         </span>
+        {count}
       </div>
     );
   }
-  return null;
+  return (
+    <div className="relative size-14 shrink-0 overflow-hidden rounded-lg">
+      <img
+        src={getPublicImageSrc(first.image.url, THUMBNAIL_WIDTH)}
+        srcSet={getPublicImageSrcSet(first.image.url, [THUMBNAIL_WIDTH])}
+        sizes="3.5rem"
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+      />
+      {count}
+    </div>
+  );
 }
 
 /**
@@ -145,10 +142,7 @@ export function LatestMoments() {
                 className="text-xs font-medium fuwari-text-50"
               />
               <p className="line-clamp-2 text-sm wrap-break-word fuwari-text-75">
-                {moment.text ||
-                  (moment.video
-                    ? m.moments_video_only()
-                    : m.moments_image_only())}
+                {moment.text || momentKindName(moment)}
               </p>
             </div>
             <Thumbnail moment={moment} />

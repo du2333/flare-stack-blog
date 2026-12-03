@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { PublicMoment } from "@/features/moments/schema/moments.schema";
+import type {
+  MomentImageAttachment,
+  MomentVideoAttachment,
+} from "@/features/moments/schema/moments.schema";
 import { renderMomentFeedHtml } from "./feed-html";
 
 const ORIGIN = "https://blog.example";
 
-const noVideo: Pick<PublicMoment, "video" | "images"> = {
-  video: null,
-  images: [],
-};
-
-const bilibili: NonNullable<PublicMoment["video"]> = {
+const bilibili: MomentVideoAttachment = {
+  type: "video",
   provider: "bilibili",
   videoId: "BV1fK4y1s7Qf",
   page: 2,
@@ -21,7 +20,8 @@ const bilibili: NonNullable<PublicMoment["video"]> = {
   pageUrl: null,
 };
 
-const direct: NonNullable<PublicMoment["video"]> = {
+const direct: MomentVideoAttachment = {
+  type: "video",
   provider: "direct",
   videoId: null,
   page: null,
@@ -33,16 +33,34 @@ const direct: NonNullable<PublicMoment["video"]> = {
   pageUrl: null,
 };
 
+function image(
+  key: string,
+  url = `/images/${key}`,
+  size: number | null = 1,
+): MomentImageAttachment {
+  return { type: "image", key, url, width: size, height: size };
+}
+
+const BILIBILI_HTML =
+  '<p><a href="https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&amp;t=90">A &lt;Bilibili&gt; video</a></p>';
+const DIRECT_HTML =
+  '<video controls preload="none" src="https://video.example/clip.mp4" poster="https://video.example/poster.jpg"></video><p><a href="https://video.example/clip.mp4">Clip</a></p>';
+const imageHtml = (path: string) =>
+  `<p><img src="https://blog.example${path}" alt=""></p>`;
+
 describe("renderMomentFeedHtml", () => {
   it("escapes the text and keeps its line breaks", () => {
     expect(
-      renderMomentFeedHtml({ ...noVideo, text: "a <b> & c\nd\r\ne" }, ORIGIN),
+      renderMomentFeedHtml(
+        { text: "a <b> & c\nd\r\ne", attachments: [] },
+        ORIGIN,
+      ),
     ).toBe("<p>a &lt;b&gt; &amp; c<br>d<br>e</p>");
   });
 
   it("links web addresses as the public page opens links", () => {
     const html = renderMomentFeedHtml(
-      { ...noVideo, text: 'go https://a.example/x?y=1&z="2". ok' },
+      { text: 'go https://a.example/x?y=1&z="2". ok', attachments: [] },
       ORIGIN,
     );
     expect(html).toBe(
@@ -54,45 +72,47 @@ describe("renderMomentFeedHtml", () => {
     const html = renderMomentFeedHtml(
       {
         text: "pics",
-        video: null,
-        images: [
-          { key: "a.png", url: "/images/a.png", width: 1, height: 1 },
-          { key: "b.png", url: "/images/b.png?v=2", width: null, height: null },
+        attachments: [
+          image("a.png"),
+          image("b.png", "/images/b.png?v=2", null),
         ],
       },
       ORIGIN,
     );
     expect(html).toBe(
-      '<p>pics</p><p><img src="https://blog.example/images/a.png" alt=""></p><p><img src="https://blog.example/images/b.png?v=2" alt=""></p>',
+      `<p>pics</p>${imageHtml("/images/a.png")}${imageHtml("/images/b.png?v=2")}`,
     );
   });
 
   it("has no text paragraph for a Moment without text", () => {
     expect(
-      renderMomentFeedHtml(
-        {
-          text: "",
-          video: null,
-          images: [{ key: "a.png", url: "/images/a.png", width: 1, height: 1 }],
-        },
-        ORIGIN,
-      ),
-    ).toBe('<p><img src="https://blog.example/images/a.png" alt=""></p>');
+      renderMomentFeedHtml({ text: "", attachments: [image("a.png")] }, ORIGIN),
+    ).toBe(imageHtml("/images/a.png"));
   });
 
   it("writes a Bilibili video as a link to its page, as a post body does", () => {
     expect(
-      renderMomentFeedHtml({ text: "", images: [], video: bilibili }, ORIGIN),
-    ).toBe(
-      '<p><a href="https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&amp;t=90">A &lt;Bilibili&gt; video</a></p>',
-    );
+      renderMomentFeedHtml({ text: "", attachments: [bilibili] }, ORIGIN),
+    ).toBe(BILIBILI_HTML);
   });
 
   it("writes a Direct Video as a video that loads nothing until played", () => {
     expect(
-      renderMomentFeedHtml({ text: "", images: [], video: direct }, ORIGIN),
+      renderMomentFeedHtml({ text: "", attachments: [direct] }, ORIGIN),
+    ).toBe(DIRECT_HTML);
+  });
+
+  it("writes the text, then the attachments in their order", () => {
+    expect(
+      renderMomentFeedHtml(
+        {
+          text: "mixed",
+          attachments: [image("a.png"), bilibili, image("b.png"), direct],
+        },
+        ORIGIN,
+      ),
     ).toBe(
-      '<video controls preload="none" src="https://video.example/clip.mp4" poster="https://video.example/poster.jpg"></video><p><a href="https://video.example/clip.mp4">Clip</a></p>',
+      `<p>mixed</p>${imageHtml("/images/a.png")}${BILIBILI_HTML}${imageHtml("/images/b.png")}${DIRECT_HTML}`,
     );
   });
 });

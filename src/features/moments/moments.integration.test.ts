@@ -1,13 +1,22 @@
+import { eq } from "drizzle-orm";
 import { createAdminTestContext, createTestContext } from "tests/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { purgeWorkersCache } from "@/features/cache/workers-cache";
 import * as MediaRepo from "@/features/media/data/media.data";
 import * as MediaService from "@/features/media/service/media.service";
 import * as MomentRepo from "@/features/moments/data/moments.data";
+import type {
+  MomentAttachment,
+  MomentAttachmentInput,
+} from "@/features/moments/schema/moments.schema";
 import * as MomentService from "@/features/moments/services/moments.service";
 import * as PostMediaRepo from "@/features/posts/data/post-media.data";
 import { fetchVideoMeta } from "@/features/posts/services/video-meta.service";
-import { MomentImagesTable } from "@/lib/db/schema";
+import {
+  MomentImagesTable,
+  MomentsTable,
+  MomentVideosTable,
+} from "@/lib/db/schema";
 import { unwrap } from "@/lib/errors";
 
 vi.mock("@/features/posts/services/video-meta.service", () => ({
@@ -50,6 +59,44 @@ function reader() {
   return createTestContext();
 }
 
+const img = (key: string): MomentAttachmentInput => ({
+  type: "image",
+  url: `/images/${key}`,
+});
+const directVideo = (name: string): MomentAttachmentInput => ({
+  type: "video",
+  src: `https://video.example/${name}.mp4`,
+});
+const YOUTUBE: MomentAttachmentInput = {
+  type: "video",
+  url: "https://youtu.be/dQw4w9WgXcQ",
+};
+
+/** Each attachment as a short label: the image's key or the video's file or id. */
+function labels(attachments: Array<MomentAttachment>) {
+  return attachments.map((attachment) =>
+    attachment.type === "image"
+      ? attachment.key
+      : (attachment.src ?? attachment.videoId),
+  );
+}
+
+async function storedRows(momentId: number) {
+  const { db } = createAdminTestContext();
+  const [images, videos, [moment]] = await Promise.all([
+    db
+      .select()
+      .from(MomentImagesTable)
+      .where(eq(MomentImagesTable.momentId, momentId)),
+    db
+      .select()
+      .from(MomentVideosTable)
+      .where(eq(MomentVideosTable.momentId, momentId)),
+    db.select().from(MomentsTable).where(eq(MomentsTable.id, momentId)),
+  ]);
+  return { images, videos, legacyVideo: moment?.video ?? null };
+}
+
 beforeEach(() => {
   lookUpVideo.mockReset();
   lookUpVideo.mockResolvedValue(BILIBILI_META);
@@ -60,7 +107,7 @@ describe("what a Moment may hold", () => {
   it("is never empty", async () => {
     expect((await post({})).error?.reason).toBe("MOMENT_EMPTY");
     expect((await post({ text: "  \n " })).error?.reason).toBe("MOMENT_EMPTY");
-    expect((await post({ text: "", images: [] })).error?.reason).toBe(
+    expect((await post({ text: "", attachments: [] })).error?.reason).toBe(
       "MOMENT_EMPTY",
     );
   });
@@ -90,153 +137,292 @@ describe("what a Moment may hold", () => {
     }
   });
 
-  it("shows up to 50 images, each existing Media, in order", async () => {
+  it("holds up to 50 attachments, of them up to 9 videos, in order, and writes nothing past either", async () => {
     const keys = await Promise.all(
       Array.from({ length: 51 }, (_, i) =>
         seedMedia(`many-${i}.png`).then((media) => media.key),
       ),
     );
-    const images = keys.map((key) => `/images/${key}`);
+    const images = keys.map(img);
+    const videos = Array.from({ length: 10 }, (_, i) => directVideo(`v${i}`));
+    const before = await MomentRepo.countMoments(createAdminTestContext().db);
 
-    const tooMany = await post({ images });
-    expect(tooMany.error).toEqual({
-      reason: "MOMENT_TOO_MANY_IMAGES",
+    expect((await post({ attachments: images })).error).toEqual({
+      reason: "MOMENT_TOO_MANY_ATTACHMENTS",
       limit: 50,
       count: 51,
     });
-
-    const fifty = unwrap(await post({ images: images.slice(0, 50).reverse() }));
-    expect(fifty.images.map((image) => image.key)).toEqual(
-      keys.slice(0, 50).reverse(),
+    expect((await post({ attachments: videos })).error).toEqual({
+      reason: "MOMENT_TOO_MANY_VIDEOS",
+      limit: 9,
+      count: 10,
+    });
+    expect(
+      (await post({ attachments: [...videos, ...images.slice(0, 41)] })).error
+        ?.reason,
+    ).toBe("MOMENT_TOO_MANY_ATTACHMENTS");
+    expect(await MomentRepo.countMoments(createAdminTestContext().db)).toBe(
+      before,
     );
+
+    const fifty = unwrap(
+      await post({ attachments: images.slice(0, 50).reverse() }),
+    );
+    expect(labels(fifty.attachments)).toEqual(keys.slice(0, 50).reverse());
+
+    // Nine videos among fifty, interleaved with the images.
+    const mixed = images.slice(0, 41);
+    videos.slice(0, 9).forEach((video, i) => mixed.splice(i * 5, 0, video));
+    const nine = unwrap(await post({ attachments: mixed }));
+    expect(nine.attachments).toHaveLength(50);
+    expect(
+      nine.attachments.filter((item) => item.type === "video"),
+    ).toHaveLength(9);
+    expect(labels(nine.attachments)).toEqual(
+      mixed.map((item) =>
+        "url" in item ? item.url.slice("/images/".length) : item.src,
+      ),
+    );
+
+    // An edit past a limit is refused and keeps the list as it was.
+    expect(
+      (await edit({ id: nine.id, data: { attachments: videos } })).error
+        ?.reason,
+    ).toBe("MOMENT_TOO_MANY_VIDEOS");
+    const kept = await MomentService.findMomentById(
+      createAdminTestContext(),
+      nine.id,
+    );
+    expect(labels(kept!.attachments)).toEqual(labels(nine.attachments));
   });
 
   it("names images by Media path, alone or on the blog's own address", async () => {
     await seedMedia("path.png", { width: 640, height: 480 });
     const moment = unwrap(
       await post({
-        images: ["/images/path.png", "https://example.com/images/path.png?v=2"],
+        attachments: [
+          img("path.png"),
+          { type: "image", url: "https://example.com/images/path.png?v=2" },
+        ],
       }),
     );
-    expect(moment.images).toEqual([
-      { key: "path.png", url: "/images/path.png", width: 640, height: 480 },
-      { key: "path.png", url: "/images/path.png", width: 640, height: 480 },
-    ]);
+    const shown = {
+      type: "image",
+      key: "path.png",
+      url: "/images/path.png",
+      width: 640,
+      height: 480,
+    };
+    expect(moment.attachments).toEqual([shown, shown]);
 
     const external = await post({
-      images: ["https://elsewhere.example/images/path.png", "path.png"],
+      attachments: [
+        { type: "image", url: "https://elsewhere.example/images/path.png" },
+        { type: "image", url: "path.png" },
+      ],
     });
     expect(external.error).toEqual({
       reason: "MOMENT_IMAGE_INVALID",
       images: ["https://elsewhere.example/images/path.png", "path.png"],
     });
 
-    const missing = await post({ images: ["/images/nowhere.png"] });
+    const missing = await post({ attachments: [img("nowhere.png")] });
     expect(missing.error).toEqual({
       reason: "MOMENT_IMAGE_NOT_FOUND",
       images: ["/images/nowhere.png"],
     });
   });
 
-  it("has images or a video, never both", async () => {
-    await seedMedia("both.png");
-    const both = await post({
-      images: ["/images/both.png"],
-      video: { url: "https://youtu.be/dQw4w9WgXcQ" },
-    });
-    expect(both.error?.reason).toBe("MOMENT_IMAGES_AND_VIDEO");
-
-    const withImages = unwrap(await post({ images: ["/images/both.png"] }));
-    const addVideo = await edit({
-      id: withImages.id,
-      data: { video: { url: "https://youtu.be/dQw4w9WgXcQ" } },
-    });
-    expect(addVideo.error?.reason).toBe("MOMENT_IMAGES_AND_VIDEO");
-
-    const swapped = unwrap(
-      await edit({
-        id: withImages.id,
-        data: { images: [], video: { url: "https://youtu.be/dQw4w9WgXcQ" } },
+  it("keeps images and videos in the order given, through every read", async () => {
+    await seedMedia("one.png");
+    await seedMedia("two.png");
+    const moment = unwrap(
+      await post({
+        text: "mixed",
+        attachments: [
+          img("one.png"),
+          YOUTUBE,
+          img("two.png"),
+          directVideo("b"),
+        ],
       }),
     );
-    expect(swapped.images).toEqual([]);
-    expect(swapped.video?.provider).toBe("youtube");
-    const { db } = createAdminTestContext();
-    expect(await db.select().from(MomentImagesTable)).toEqual([]);
+    const order = [
+      "one.png",
+      "dQw4w9WgXcQ",
+      "two.png",
+      "https://video.example/b.mp4",
+    ];
+    expect(labels(moment.attachments)).toEqual(order);
+    expect(moment.attachments[1]).toMatchObject({
+      type: "video",
+      provider: "youtube",
+      ...BILIBILI_META,
+    });
+    expect(
+      labels(
+        (await MomentService.findMomentById(
+          createAdminTestContext(),
+          moment.id,
+        ))!.attachments,
+      ),
+    ).toEqual(order);
+    expect(
+      labels(
+        (await MomentService.getMomentById(reader(), moment.id))!.attachments,
+      ),
+    ).toEqual(order);
+    expect(
+      labels(
+        (await MomentService.getMomentsPage(reader(), 1)).items[0].attachments,
+      ),
+    ).toEqual(order);
+    expect(
+      labels((await MomentService.getLatestMoments(reader()))[0].attachments),
+    ).toEqual(order);
+
+    // The two tables share one sequence of positions.
+    const rows = await storedRows(moment.id);
+    expect(
+      rows.images.map((row) => row.position).sort((a, b) => a - b),
+    ).toEqual([0, 2]);
+    expect(
+      rows.videos.map((row) => row.position).sort((a, b) => a - b),
+    ).toEqual([1, 3]);
   });
 
   it("looks up a Bilibili or YouTube video's title, cover and length once", async () => {
     const moment = unwrap(
       await post({
         text: "看这个",
-        video: { url: "https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&t=90" },
+        attachments: [
+          {
+            type: "video",
+            url: "https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&t=90",
+          },
+        ],
       }),
     );
-    expect(moment.video).toEqual({
-      provider: "bilibili",
-      videoId: "BV1fK4y1s7Qf",
-      page: 2,
-      start: 90,
-      ...BILIBILI_META,
-      src: null,
-      pageUrl: null,
-    });
+    expect(moment.attachments).toEqual([
+      {
+        type: "video",
+        provider: "bilibili",
+        videoId: "BV1fK4y1s7Qf",
+        page: 2,
+        start: 90,
+        ...BILIBILI_META,
+        src: null,
+        pageUrl: null,
+      },
+    ]);
     expect(lookUpVideo).toHaveBeenCalledTimes(1);
 
-    // The same video again keeps what was found, without asking.
+    // The same video stated again keeps what was found, without asking.
     const again = unwrap(
       await edit({
         id: moment.id,
         data: {
-          video: { url: "https://www.bilibili.com/video/BV1fK4y1s7Qf?p=2" },
+          attachments: [
+            {
+              type: "video",
+              url: "https://www.bilibili.com/video/BV1fK4y1s7Qf?p=2",
+            },
+          ],
         },
       }),
     );
-    expect(again.video).toMatchObject({ ...BILIBILI_META, start: null });
+    expect(again.attachments[0]).toMatchObject({
+      ...BILIBILI_META,
+      start: null,
+    });
     expect(lookUpVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the videos already on a Moment without a second lookup, and looks up a new one once however often it is listed", async () => {
+    await seedMedia("kept.png");
+    const moment = unwrap(
+      await post({ attachments: [YOUTUBE, img("kept.png")] }),
+    );
+    expect(lookUpVideo).toHaveBeenCalledTimes(1);
+
+    const bilibili: MomentAttachmentInput = {
+      type: "video",
+      url: "https://www.bilibili.com/video/BV1fK4y1s7Qf/",
+    };
+    const moved = unwrap(
+      await edit({
+        id: moment.id,
+        data: {
+          attachments: [img("kept.png"), bilibili, YOUTUBE, bilibili],
+        },
+      }),
+    );
+    expect(lookUpVideo).toHaveBeenCalledTimes(2);
+    expect(lookUpVideo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: "bilibili" }),
+    );
+    expect(labels(moved.attachments)).toEqual([
+      "kept.png",
+      "BV1fK4y1s7Qf",
+      "dQw4w9WgXcQ",
+      "BV1fK4y1s7Qf",
+    ]);
   });
 
   it("leaves a video's details empty when the lookup fails", async () => {
     lookUpVideo.mockRejectedValue(new Error("refused"));
     const moment = unwrap(
-      await post({ video: { url: "https://youtu.be/dQw4w9WgXcQ?t=5" } }),
+      await post({
+        attachments: [
+          { type: "video", url: "https://youtu.be/dQw4w9WgXcQ?t=5" },
+        ],
+      }),
     );
-    expect(moment.video).toEqual({
-      provider: "youtube",
-      videoId: "dQw4w9WgXcQ",
-      page: null,
-      start: 5,
-      title: null,
-      cover: null,
-      duration: null,
-      src: null,
-      pageUrl: null,
-    });
+    expect(moment.attachments).toEqual([
+      {
+        type: "video",
+        provider: "youtube",
+        videoId: "dQw4w9WgXcQ",
+        page: null,
+        start: 5,
+        title: null,
+        cover: null,
+        duration: null,
+        src: null,
+        pageUrl: null,
+      },
+    ]);
   });
 
   it("keeps a Direct Video as given, requesting nothing", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const moment = unwrap(
       await post({
-        video: {
-          src: "https://video.example/clip.mp4",
-          poster: "https://video.example/poster.jpg",
-          title: "  A clip  ",
-          page: "https://video.example/watch/1",
-        },
+        attachments: [
+          {
+            type: "video",
+            src: "https://video.example/clip.mp4",
+            poster: "https://video.example/poster.jpg",
+            title: "  A clip  ",
+            page: "https://video.example/watch/1",
+          },
+        ],
       }),
     );
-    expect(moment.video).toEqual({
-      provider: "direct",
-      videoId: null,
-      page: null,
-      start: null,
-      title: "A clip",
-      cover: "https://video.example/poster.jpg",
-      duration: null,
-      src: "https://video.example/clip.mp4",
-      pageUrl: "https://video.example/watch/1",
-    });
+    expect(moment.attachments).toEqual([
+      {
+        type: "video",
+        provider: "direct",
+        videoId: null,
+        page: null,
+        start: null,
+        title: "A clip",
+        cover: "https://video.example/poster.jpg",
+        duration: null,
+        src: "https://video.example/clip.mp4",
+        pageUrl: "https://video.example/watch/1",
+      },
+    ]);
     const asked = fetchSpy.mock.calls.map(([target]) =>
       String(target instanceof Request ? target.url : target),
     );
@@ -246,49 +432,70 @@ describe("what a Moment may hold", () => {
 
   it("stores the length of a Direct Video as given and keeps it while the file stays", async () => {
     const src = "https://video.example/clip.mp4";
-    const moment = unwrap(await post({ video: { src, duration: 95 } }));
-    expect(moment.video?.duration).toBe(95);
+    const video = (fields: object = {}): Array<MomentAttachmentInput> => [
+      { type: "video", src, ...fields },
+    ];
+    const moment = unwrap(await post({ attachments: video({ duration: 95 }) }));
+    expect(moment.attachments[0]).toMatchObject({ duration: 95 });
 
     const retitled = unwrap(
       await edit({
         id: moment.id,
-        data: { video: { src, title: "A clip" } },
+        data: { attachments: video({ title: "A clip" }) },
       }),
     );
-    expect(retitled.video).toMatchObject({ title: "A clip", duration: 95 });
+    expect(retitled.attachments[0]).toMatchObject({
+      title: "A clip",
+      duration: 95,
+    });
 
     const remeasured = unwrap(
-      await edit({ id: moment.id, data: { video: { src, duration: 96 } } }),
+      await edit({
+        id: moment.id,
+        data: { attachments: video({ duration: 96 }) },
+      }),
     );
-    expect(remeasured.video?.duration).toBe(96);
+    expect(remeasured.attachments[0]).toMatchObject({ duration: 96 });
 
     const another = unwrap(
       await edit({
         id: moment.id,
-        data: { video: { src: "https://video.example/other.mp4" } },
+        data: { attachments: [directVideo("other")] },
       }),
     );
-    expect(another.video?.duration).toBeNull();
+    expect(another.attachments[0]).toMatchObject({ duration: null });
   });
 
   it("refuses a video that is no Bilibili or YouTube video, or not at https addresses", async () => {
     expect(
-      (await post({ video: { url: "https://vimeo.com/1" } })).error,
+      (
+        await post({
+          attachments: [{ type: "video", url: "https://vimeo.com/1" }],
+        })
+      ).error,
     ).toEqual({
       reason: "MOMENT_VIDEO_INVALID",
       detail: "UNSUPPORTED_LINK",
       addresses: ["https://vimeo.com/1"],
     });
     expect(
-      (await post({ video: { url: "https://b23.tv/abc" } })).error,
+      (
+        await post({
+          attachments: [{ type: "video", url: "https://b23.tv/abc" }],
+        })
+      ).error,
     ).toMatchObject({ detail: "SHORT_LINK" });
     expect(
       (
         await post({
-          video: {
-            src: "http://video.example/clip.mp4",
-            poster: "javascript:alert(1)",
-          },
+          attachments: [
+            directVideo("fine"),
+            {
+              type: "video",
+              src: "http://video.example/clip.mp4",
+              poster: "javascript:alert(1)",
+            },
+          ],
         })
       ).error,
     ).toEqual({
@@ -296,43 +503,115 @@ describe("what a Moment may hold", () => {
       detail: "NOT_HTTPS",
       addresses: ["http://video.example/clip.mp4", "javascript:alert(1)"],
     });
+    // A refused video looks nothing up for the valid ones beside it.
+    expect(
+      (
+        await post({
+          attachments: [YOUTUBE, { type: "video", url: "https://vimeo.com/1" }],
+        })
+      ).error?.reason,
+    ).toBe("MOMENT_VIDEO_INVALID");
+    expect(lookUpVideo).not.toHaveBeenCalled();
   });
 });
 
 describe("editing a Moment", () => {
-  it("keeps the time it was posted and the fields it does not state", async () => {
+  it("keeps the time it was posted and the attachments when only the text is stated", async () => {
     await seedMedia("kept.png");
     const moment = unwrap(
-      await post({ text: "before", images: ["/images/kept.png"] }),
+      await post({
+        text: "before",
+        attachments: [YOUTUBE, img("kept.png"), directVideo("c")],
+      }),
     );
+    lookUpVideo.mockClear();
     const edited = unwrap(
       await edit({ id: moment.id, data: { text: "after" } }),
     );
     expect(edited.text).toBe("after");
-    expect(edited.images.map((image) => image.key)).toEqual(["kept.png"]);
+    expect(edited.attachments).toEqual(moment.attachments);
     expect(edited.postedAt).toEqual(moment.postedAt);
     expect(edited.saveToken).not.toBe(moment.saveToken);
+    expect(lookUpVideo).not.toHaveBeenCalled();
   });
 
-  it("refuses a save after someone else's and writes nothing", async () => {
-    const moment = unwrap(await post({ text: "first" }));
+  it("replaces the whole list when attachments are stated", async () => {
+    await seedMedia("a.png");
+    await seedMedia("b.png");
+    const moment = unwrap(
+      await post({
+        attachments: [img("a.png"), directVideo("v"), img("b.png")],
+      }),
+    );
+
+    const reordered = unwrap(
+      await edit({
+        id: moment.id,
+        data: { attachments: [directVideo("v"), img("b.png"), img("a.png")] },
+      }),
+    );
+    expect(labels(reordered.attachments)).toEqual([
+      "https://video.example/v.mp4",
+      "b.png",
+      "a.png",
+    ]);
+
+    const fewer = unwrap(
+      await edit({ id: moment.id, data: { attachments: [img("b.png")] } }),
+    );
+    expect(labels(fewer.attachments)).toEqual(["b.png"]);
+    const rows = await storedRows(moment.id);
+    expect(rows.videos).toEqual([]);
+    expect(rows.images.map((row) => row.position)).toEqual([0]);
+
+    // A list emptied with text left is allowed; with nothing left, it is not.
+    const words = unwrap(
+      await edit({ id: moment.id, data: { text: "words", attachments: [] } }),
+    );
+    expect(words.attachments).toEqual([]);
+    expect(
+      (await edit({ id: moment.id, data: { text: "" } })).error?.reason,
+    ).toBe("MOMENT_EMPTY");
+    expect(
+      (await edit({ id: moment.id, data: { text: "", attachments: [] } })).error
+        ?.reason,
+    ).toBe("MOMENT_EMPTY");
+    expect(
+      (await MomentService.findMomentById(createAdminTestContext(), moment.id))
+        ?.text,
+    ).toBe("words");
+  });
+
+  it("refuses a save after someone else's and writes neither table", async () => {
+    await seedMedia("first.png");
+    await seedMedia("mine.png");
+    const moment = unwrap(
+      await post({ text: "first", attachments: [img("first.png")] }),
+    );
     const other = unwrap(
       await edit({ id: moment.id, data: { text: "other" } }),
     );
+    const before = await storedRows(moment.id);
 
     const stale = await edit({
       id: moment.id,
-      data: { text: "mine" },
+      data: {
+        text: "mine",
+        attachments: [directVideo("mine"), img("mine.png")],
+      },
       saveToken: moment.saveToken,
     });
     expect(stale.error).toEqual({
       reason: "EDIT_CONFLICT",
       saveToken: other.saveToken,
     });
-    expect(
-      (await MomentService.findMomentById(createAdminTestContext(), moment.id))
-        ?.text,
-    ).toBe("other");
+    const after = await MomentService.findMomentById(
+      createAdminTestContext(),
+      moment.id,
+    );
+    expect(after?.text).toBe("other");
+    expect(labels(after!.attachments)).toEqual(["first.png"]);
+    expect(await storedRows(moment.id)).toEqual(before);
 
     // A save without a token overwrites.
     expect(
@@ -341,11 +620,14 @@ describe("editing a Moment", () => {
   });
 
   it("writes nothing for a save that changes nothing, but a stale token still conflicts", async () => {
-    const moment = unwrap(await post({ text: "same" }));
+    await seedMedia("same.png");
+    const moment = unwrap(
+      await post({ text: "same", attachments: [YOUTUBE, img("same.png")] }),
+    );
     const unchanged = unwrap(
       await edit({
         id: moment.id,
-        data: { text: "same" },
+        data: { text: "same", attachments: [YOUTUBE, img("same.png")] },
         saveToken: moment.saveToken,
       }),
     );
@@ -374,10 +656,88 @@ describe("editing a Moment", () => {
   });
 });
 
+describe("the video column of moments (ADR 0040)", () => {
+  it("holds the list's first video, or null, after every write to the list", async () => {
+    await seedMedia("a.png");
+    const moment = unwrap(
+      await post({
+        attachments: [img("a.png"), directVideo("first"), YOUTUBE],
+      }),
+    );
+    expect((await storedRows(moment.id)).legacyVideo).toMatchObject({
+      provider: "direct",
+      src: "https://video.example/first.mp4",
+    });
+
+    unwrap(
+      await edit({
+        id: moment.id,
+        data: { attachments: [YOUTUBE, directVideo("first")] },
+      }),
+    );
+    expect((await storedRows(moment.id)).legacyVideo).toMatchObject({
+      provider: "youtube",
+      videoId: "dQw4w9WgXcQ",
+    });
+
+    // Text alone leaves it as it is.
+    unwrap(await edit({ id: moment.id, data: { text: "words" } }));
+    expect((await storedRows(moment.id)).legacyVideo).toMatchObject({
+      provider: "youtube",
+    });
+
+    unwrap(
+      await edit({ id: moment.id, data: { attachments: [img("a.png")] } }),
+    );
+    expect((await storedRows(moment.id)).legacyVideo).toBeNull();
+
+    const imagesOnly = unwrap(await post({ attachments: [img("a.png")] }));
+    expect((await storedRows(imagesOnly.id)).legacyVideo).toBeNull();
+  });
+
+  it("is read by nothing", async () => {
+    const moment = unwrap(await post({ text: "no video" }));
+    const { db } = createAdminTestContext();
+    await db
+      .update(MomentsTable)
+      .set({
+        video: {
+          provider: "direct",
+          videoId: null,
+          page: null,
+          start: null,
+          title: "stale",
+          cover: null,
+          duration: null,
+          src: "https://video.example/stale.mp4",
+          pageUrl: null,
+        },
+      })
+      .where(eq(MomentsTable.id, moment.id));
+    expect(
+      (await MomentService.findMomentById(createAdminTestContext(), moment.id))
+        ?.attachments,
+    ).toEqual([]);
+    expect(
+      (await MomentRepo.findMomentHeadingById(db, moment.id))?.startsWithVideo,
+    ).toBe(false);
+  });
+});
+
 describe("Media a Moment shows", () => {
-  it("cannot be deleted while the Moment shows it", async () => {
+  it("cannot be deleted while the Moment shows it, and is free once removed", async () => {
     await seedMedia("shown.png");
-    const moment = unwrap(await post({ images: ["/images/shown.png"] }));
+    await seedMedia("other.png");
+    const moment = unwrap(
+      await post({
+        attachments: [
+          directVideo("a"),
+          img("shown.png"),
+          YOUTUBE,
+          img("other.png"),
+        ],
+      }),
+    );
     const admin = createAdminTestContext();
 
     expect((await MediaService.deleteImage(admin, "shown.png")).error).toEqual({
@@ -394,17 +754,35 @@ describe("Media a Moment shows", () => {
       await PostMediaRepo.getLinkedMediaKeys(admin.db, ["shown.png"]),
     ).toEqual(["shown.png"]);
 
-    unwrap(await edit({ id: moment.id, data: { text: "words", images: [] } }));
+    unwrap(
+      await edit({
+        id: moment.id,
+        data: { attachments: [directVideo("a"), img("other.png")] },
+      }),
+    );
+    expect(await PostMediaRepo.isMediaInUse(admin.db, "shown.png")).toBe(false);
     unwrap(await MediaService.deleteImage(admin, "shown.png"));
+    expect((await MediaService.deleteImage(admin, "other.png")).error).toEqual({
+      reason: "MEDIA_IN_USE",
+    });
   });
 
-  it("is counted in the media library", async () => {
+  it("is counted in the media library, and lists its Moments named after their first attachment", async () => {
     await seedMedia("counted.png");
     await seedMedia("idle.png");
-    unwrap(
-      await post({ images: ["/images/counted.png", "/images/counted.png"] }),
+    const twice = unwrap(
+      await post({
+        attachments: [
+          directVideo("first"),
+          img("counted.png"),
+          directVideo("second"),
+          img("counted.png"),
+        ],
+      }),
     );
-    unwrap(await post({ images: ["/images/counted.png"] }));
+    const once = unwrap(
+      await post({ attachments: [img("counted.png"), directVideo("after")] }),
+    );
     const { db } = createAdminTestContext();
 
     const { items } = await MediaRepo.getMediaList(db);
@@ -419,6 +797,15 @@ describe("Media a Moment shows", () => {
     const unused = await MediaRepo.getMediaList(db, { unusedOnly: true });
     expect(unused.items.map((item) => item.key)).toEqual(["idle.png"]);
     expect((await MediaRepo.getMediaStats(db)).unusedCount).toBe(1);
+
+    const linked = await MediaService.getLinkedMoments(
+      createAdminTestContext(),
+      "counted.png",
+    );
+    expect(linked.map(({ id, title }) => ({ id, title }))).toEqual([
+      { id: once.id, title: "图片动态" },
+      { id: twice.id, title: "视频动态" },
+    ]);
   });
 
   it("deleted before the Moment is written makes the write fail, writing nothing", async () => {
@@ -428,11 +815,27 @@ describe("Media a Moment shows", () => {
 
     const write = MomentRepo.insertMoment(db, {
       text: "",
-      video: null,
-      mediaIds: [media.id],
+      attachments: [
+        {
+          type: "video",
+          video: {
+            provider: "direct",
+            videoId: null,
+            page: null,
+            start: null,
+            title: null,
+            cover: null,
+            duration: null,
+            src: "https://video.example/raced.mp4",
+            pageUrl: null,
+          },
+        },
+        { type: "image", mediaId: media.id },
+      ],
     });
     await expect(write).rejects.toSatisfy(MomentRepo.isMomentImageGone);
     expect(await MomentRepo.countMoments(db)).toBe(0);
+    expect(await db.select().from(MomentVideosTable)).toEqual([]);
   });
 });
 
@@ -467,8 +870,7 @@ describe("public reads", () => {
     expect(read).toEqual({
       id: moment.id,
       text: "read me",
-      images: [],
-      video: null,
+      attachments: [],
       postedAt: moment.postedAt,
       updatedAt: moment.updatedAt,
       commentCount: 0,

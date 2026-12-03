@@ -64,11 +64,11 @@ Pinning a Post takes effect at once, without publishing. Never run site-wide ope
 
 ## Moments
 
-A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links) and either up to 50 images or one video, never both and never nothing. The document gives the exact fields and how a video is stated.
+A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links) and one ordered list of attachments, images and videos mixed in any order: at most 50, of them at most 9 videos, and never nothing at all. The document gives the exact fields and how a video is stated.
 
-- **Images are Media first.** Upload each file as Media, then write the paths the uploads answer, in display order. A path no Media has answers 400.
-- **Confirm before posting.** The text and images go live as sent: confirm them with the human unless they gave them or delegated the wording. Delete only when asked.
-- **Read right before each save, send only what changes, and send the `saveToken` you read.** Swapping images for a video, or back, takes both fields in one save, as the document describes. A 409 Edit Conflict follows [Conflicts](#conflicts) as a Post's does.
+- **Images are Media first.** Upload each file as Media, then put the paths the uploads answer in the list where they belong. A path no Media has answers 400.
+- **Confirm before posting.** The text and attachments go live as sent: confirm them with the human unless they gave them or delegated the wording. Delete only when asked.
+- **Read right before each save, send only what changes, and send the `saveToken` you read.** The attachments are written as one list that replaces the whole one: to add, remove or move one, send the full list as read, changed, each item written back as the read operation says. Leave the list out to change only the text. A 409 Edit Conflict follows [Conflicts](#conflicts) as a Post's does.
 - After a write, fetch the Moment's public page on the site origin and confirm it shows, retrying as for a Post.
 
 ## Site settings
@@ -84,7 +84,7 @@ Only when the human asks for exactly that: which Theme the site wears and that T
 
 ## Update this Skill
 
-This copy is revision 1 of the Skill. A blog's description states the revision it serves and the address of its zip. The Skill gains rules as the blog gains abilities, so a copy with a lower revision than the blog's lacks the rules for some of what that blog can do.
+This copy is revision 2 of the Skill. A blog's description states the revision it serves and the address of its zip. The Skill gains rules as the blog gains abilities, so a copy with a lower revision than the blog's lacks the rules for some of what that blog can do.
 
 - **The blog's revision is higher**: tell the human both revisions and ask whether to update this copy now. Ask once in a conversation.
 - **It is the same or lower, or the description states none**: carry on. A newer copy serves an older blog.

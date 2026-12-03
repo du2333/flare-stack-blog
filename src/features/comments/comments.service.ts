@@ -479,7 +479,7 @@ export async function listAdminComments(
       pageTitle: onMoment
         ? momentHeading({
             text: row.momentText ?? "",
-            hasVideo: row.momentHasVideo,
+            startsWithVideo: row.momentStartsWithVideo,
           })
         : (row.postTitle ?? ""),
       commentPath: page ? publicCommentPath(page, row.id) : null,
@@ -514,27 +514,29 @@ export async function getMyComments(
       status: data.status,
     },
   );
-  return rows.map(({ comment, postSlug, momentText, momentHasVideo }) => {
-    const { handledAt: _private, ...publicComment } = comment;
-    if (comment.momentId !== null && momentText !== null) {
+  return rows.map(
+    ({ comment, postSlug, momentText, momentStartsWithVideo }) => {
+      const { handledAt: _private, ...publicComment } = comment;
+      if (comment.momentId !== null && momentText !== null) {
+        return {
+          ...publicComment,
+          momentTitle: momentHeading({
+            text: momentText,
+            startsWithVideo: momentStartsWithVideo,
+          }),
+          commentPath: publicCommentPath(
+            { type: "moment", id: comment.momentId },
+            comment.id,
+          ),
+        };
+      }
       return {
         ...publicComment,
-        momentTitle: momentHeading({
-          text: momentText,
-          hasVideo: momentHasVideo,
-        }),
-        commentPath: publicCommentPath(
-          { type: "moment", id: comment.momentId },
-          comment.id,
-        ),
+        momentTitle: null,
+        commentPath: postSlug
+          ? publicCommentPath({ type: "post", slug: postSlug }, comment.id)
+          : null,
       };
-    }
-    return {
-      ...publicComment,
-      momentTitle: null,
-      commentPath: postSlug
-        ? publicCommentPath({ type: "post", slug: postSlug }, comment.id)
-        : null,
-    };
-  });
+    },
+  );
 }

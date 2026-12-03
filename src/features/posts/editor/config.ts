@@ -3,6 +3,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import { toast } from "@/lib/toast";
 import { CodeBlockExtension } from "@/features/posts/editor/extensions/code-block";
+import { ExternalFileDrop } from "@/features/posts/editor/extensions/external-file-drop";
 import { ImageExtension } from "@/features/posts/editor/extensions/images";
 import { ImagePlaceholder } from "@/features/posts/editor/extensions/image-placeholder";
 import { MarkdownPaste } from "@/features/posts/editor/extensions/markdown-paste";
@@ -85,10 +86,15 @@ export const extensions = [
     },
   }),
   ImagePlaceholder,
+  // Paste only: a drop goes through ExternalFileDrop, which leaves a drag that
+  // began in this page alone.
   FileHandler.configure({
     allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
-    onDrop: handleFileDrop,
     onPaste: handleFilePaste,
+  }),
+  ExternalFileDrop.configure({
+    allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
+    onDrop: handleFileDrop,
   }),
   SlashMenu,
   LinkEditing,

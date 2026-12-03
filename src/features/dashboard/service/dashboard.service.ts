@@ -182,7 +182,7 @@ function toDashboardComments(
           momentId: comment.momentId,
           momentTitle: momentHeading({
             text: comment.momentText,
-            hasVideo: comment.momentHasVideo,
+            startsWithVideo: comment.momentStartsWithVideo,
           }),
           commentPath: publicCommentPath(
             { type: "moment", id: comment.momentId },

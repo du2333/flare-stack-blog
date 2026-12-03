@@ -11,11 +11,12 @@ import { openAPIHandler } from "@/lib/orpc/openapi-handler";
  * call it: Admin writes with an API Key, public reads with none.
  */
 
+type Attachment = { type: "image" | "video" } & Record<string, unknown>;
+
 type AdminMoment = {
   id: number;
   text: string;
-  images: Array<{ key: string; url: string }>;
-  video: Record<string, unknown> | null;
+  attachments: Array<Attachment>;
   postedAt: string;
   saveToken: string;
 };
@@ -67,26 +68,50 @@ function patchMoment(
   });
 }
 
-describe("Admin Moments with an API Key", () => {
-  it("posts, reads, edits and deletes a Moment", async () => {
-    const apiKey = await seedAdminApiKey();
+async function seedMedia(...keys: Array<string>) {
+  for (const key of keys) {
     await MediaRepo.insertMedia(getDb(env), {
-      key: "api.png",
-      url: "/images/api.png",
-      fileName: "api.png",
+      key,
+      url: `/images/${key}`,
+      fileName: key,
       mimeType: "image/png",
       sizeInBytes: 1,
     });
+  }
+}
+
+const img = (key: string) => ({ type: "image", url: `/images/${key}` });
+const clip = (name: string) => ({
+  type: "video",
+  src: `https://video.example/${name}.mp4`,
+});
+
+/** Each attachment as a short label: the image's key or the video's file. */
+function labels(moment: { attachments: Array<Attachment> }) {
+  return moment.attachments.map((attachment) =>
+    attachment.type === "image" ? attachment.key : attachment.src,
+  );
+}
+
+async function codeOf(response: Response) {
+  return ((await response.json()) as { code: string }).code;
+}
+
+describe("Admin Moments with an API Key", () => {
+  it("posts, reads, edits and deletes a Moment", async () => {
+    const apiKey = await seedAdminApiKey();
+    await seedMedia("api.png");
 
     const created = await postMoment(apiKey, {
       text: "hello",
-      images: ["/images/api.png"],
+      attachments: [img("api.png")],
     });
     expect(created).toMatchObject({
       text: "hello",
-      images: [{ key: "api.png", url: "/images/api.png" }],
-      video: null,
+      attachments: [{ type: "image", key: "api.png", url: "/images/api.png" }],
     });
+    expect(created).not.toHaveProperty("images");
+    expect(created).not.toHaveProperty("video");
     expect(typeof created.saveToken).toBe("string");
 
     const read = await call(`/admin/moments/${created.id}`, { apiKey });
@@ -105,6 +130,7 @@ describe("Admin Moments with an API Key", () => {
     const saved = (await edited.json()) as AdminMoment;
     expect(saved.text).toBe("hello again");
     expect(saved.postedAt).toBe(created.postedAt);
+    expect(labels(saved)).toEqual(["api.png"]);
 
     const removed = await call(`/admin/moments/${created.id}`, {
       method: "DELETE",
@@ -114,9 +140,84 @@ describe("Admin Moments with an API Key", () => {
     expect(await removed.json()).toEqual({ success: true });
     const gone = await call(`/admin/moments/${created.id}`, { apiKey });
     expect(gone.status).toBe(404);
-    expect(((await gone.json()) as { code: string }).code).toBe(
-      "MOMENT_NOT_FOUND",
-    );
+    expect(await codeOf(gone)).toBe("MOMENT_NOT_FOUND");
+  });
+
+  it("answers images and videos in the order written, from every read", async () => {
+    const apiKey = await seedAdminApiKey();
+    await seedMedia("mixed-1.png", "mixed-2.png", "mixed-3.png");
+
+    const created = await postMoment(apiKey, {
+      text: "interleaved",
+      attachments: [
+        img("mixed-1.png"),
+        { ...clip("a"), poster: "https://video.example/a.jpg" },
+        img("mixed-2.png"),
+        clip("b"),
+      ],
+    });
+    const written = [
+      "mixed-1.png",
+      "https://video.example/a.mp4",
+      "mixed-2.png",
+      "https://video.example/b.mp4",
+    ];
+    expect(labels(created)).toEqual(written);
+    expect(created.attachments[1]).toMatchObject({
+      type: "video",
+      provider: "direct",
+      cover: "https://video.example/a.jpg",
+    });
+
+    const readAll = async (order: Array<string>) => {
+      const admin = (await (
+        await call(`/admin/moments/${created.id}`, { apiKey })
+      ).json()) as AdminMoment;
+      const one = (await (
+        await call(`/moments/${created.id}`)
+      ).json()) as AdminMoment;
+      const list = (await (await call("/moments?page=1")).json()) as {
+        items: Array<AdminMoment>;
+      };
+      const latest = (await (
+        await call("/moments/latest")
+      ).json()) as Array<AdminMoment>;
+      for (const moment of [admin, one, list.items[0], latest[0]]) {
+        expect(moment.id).toBe(created.id);
+        expect(labels(moment)).toEqual(order);
+        expect(moment).not.toHaveProperty("images");
+        expect(moment).not.toHaveProperty("video");
+      }
+    };
+    await readAll(written);
+
+    const updated = await patchMoment(apiKey, created.id, {
+      attachments: [
+        clip("b"),
+        img("mixed-3.png"),
+        clip("a"),
+        img("mixed-1.png"),
+      ],
+    });
+    expect(updated.status).toBe(200);
+    const rewritten = [
+      "https://video.example/b.mp4",
+      "mixed-3.png",
+      "https://video.example/a.mp4",
+      "mixed-1.png",
+    ];
+    expect(labels((await updated.json()) as AdminMoment)).toEqual(rewritten);
+    await readAll(rewritten);
+
+    // Text alone keeps the list.
+    const retexted = await patchMoment(apiKey, created.id, { text: "kept" });
+    expect(labels((await retexted.json()) as AdminMoment)).toEqual(rewritten);
+
+    // Removing every attachment of a Moment without text is refused.
+    await patchMoment(apiKey, created.id, { text: "" });
+    const empty = await patchMoment(apiKey, created.id, { attachments: [] });
+    expect(empty.status).toBe(400);
+    expect(await codeOf(empty)).toBe("MOMENT_EMPTY");
   });
 
   it("refuses writes without one", async () => {
@@ -137,7 +238,7 @@ describe("Admin Moments with an API Key", () => {
     const response = await patchMoment(
       apiKey,
       created.id,
-      { text: "mine" },
+      { text: "mine", attachments: [clip("mine")] },
       created.saveToken,
     );
     expect(response.status).toBe(409);
@@ -147,36 +248,30 @@ describe("Admin Moments with an API Key", () => {
     };
     expect(body.code).toBe("EDIT_CONFLICT");
     expect(body.data.saveToken).toBe(other.saveToken);
+    const kept = (await (
+      await call(`/admin/moments/${created.id}`, { apiKey })
+    ).json()) as AdminMoment;
+    expect(kept).toMatchObject({ text: "other", attachments: [] });
   });
 
   it("answers what a Moment cannot hold with its own code and details", async () => {
     const apiKey = await seedAdminApiKey();
+    const create = (body: unknown) =>
+      call("/admin/moments", { method: "POST", body, apiKey });
 
-    const empty = await call("/admin/moments", {
-      method: "POST",
-      body: {},
-      apiKey,
-    });
+    const empty = await create({});
     expect(empty.status).toBe(400);
-    expect(((await empty.json()) as { code: string }).code).toBe(
-      "MOMENT_EMPTY",
-    );
+    expect(await codeOf(empty)).toBe("MOMENT_EMPTY");
 
-    const long = await call("/admin/moments", {
-      method: "POST",
-      body: { text: "x".repeat(1001) },
-      apiKey,
-    });
+    const long = await create({ text: "x".repeat(1001) });
     expect(long.status).toBe(400);
     expect(await long.json()).toMatchObject({
       code: "MOMENT_TEXT_TOO_LONG",
       data: { limit: 1000, length: 1001 },
     });
 
-    const video = await call("/admin/moments", {
-      method: "POST",
-      body: { video: { src: "http://video.example/clip.mp4" } },
-      apiKey,
+    const video = await create({
+      attachments: [{ type: "video", src: "http://video.example/clip.mp4" }],
     });
     expect(video.status).toBe(400);
     expect(await video.json()).toMatchObject({
@@ -185,31 +280,87 @@ describe("Admin Moments with an API Key", () => {
     });
 
     for (const duration of [0, -3, 1.5, "95"]) {
-      const badLength = await call("/admin/moments", {
-        method: "POST",
-        body: { video: { src: "https://video.example/clip.mp4", duration } },
-        apiKey,
+      const badLength = await create({
+        attachments: [{ ...clip("clip"), duration }],
       });
       expect(badLength.status, String(duration)).toBe(400);
     }
     const measured = await postMoment(apiKey, {
-      video: { src: "https://video.example/clip.mp4", duration: 95 },
+      attachments: [{ ...clip("clip"), duration: 95 }],
     });
-    expect(measured.video).toMatchObject({ provider: "direct", duration: 95 });
-
-    const unknownField = await call("/admin/moments", {
-      method: "POST",
-      body: { text: "x", title: "no titles" },
-      apiKey,
+    expect(measured.attachments[0]).toMatchObject({
+      provider: "direct",
+      duration: 95,
     });
-    expect(unknownField.status).toBe(400);
 
-    const nothingToChange = await patchMoment(
-      apiKey,
-      (await postMoment(apiKey, { text: "kept" })).id,
-      {},
-    );
-    expect(nothingToChange.status).toBe(400);
+    for (const body of [
+      { text: "x", title: "no titles" },
+      // The fields the list replaced are gone.
+      { text: "x", images: [] },
+      { text: "x", video: { src: "https://video.example/clip.mp4" } },
+      // An attachment is an image or a video, and has only its own fields.
+      { attachments: [{ url: "/images/a.png" }] },
+      { attachments: [{ type: "audio", url: "https://a.example/x.mp3" }] },
+      { attachments: [{ type: "image", url: "/images/a.png", width: 1 }] },
+      {
+        attachments: [
+          { type: "video", url: "https://youtu.be/dQw4w9WgXcQ", src: "x" },
+        ],
+      },
+    ]) {
+      const refused = await create(body);
+      expect(refused.status, JSON.stringify(body)).toBe(400);
+    }
+
+    const kept = (await postMoment(apiKey, { text: "kept" })).id;
+    expect((await patchMoment(apiKey, kept, {})).status).toBe(400);
+    expect((await patchMoment(apiKey, kept, { images: [] })).status).toBe(400);
+    expect((await patchMoment(apiKey, kept, { video: null })).status).toBe(400);
+  });
+
+  it("refuses more than 50 attachments or 9 videos, each with its own code, and accepts 50 and 9", async () => {
+    const apiKey = await seedAdminApiKey();
+    const keys = Array.from({ length: 51 }, (_, i) => `limit-${i}.png`);
+    await seedMedia(...keys);
+    const videos = Array.from({ length: 10 }, (_, i) => clip(`v${i}`));
+    const create = (attachments: Array<unknown>) =>
+      call("/admin/moments", {
+        method: "POST",
+        body: { attachments },
+        apiKey,
+      });
+
+    const tooMany = await create(keys.map(img));
+    expect(tooMany.status).toBe(400);
+    expect(await tooMany.json()).toMatchObject({
+      code: "MOMENT_TOO_MANY_ATTACHMENTS",
+      data: { limit: 50, count: 51 },
+    });
+
+    const tooManyVideos = await create([img(keys[0]), ...videos]);
+    expect(tooManyVideos.status).toBe(400);
+    expect(await tooManyVideos.json()).toMatchObject({
+      code: "MOMENT_TOO_MANY_VIDEOS",
+      data: { limit: 9, count: 10 },
+    });
+
+    const list = (await (await call("/moments?page=1")).json()) as {
+      items: Array<unknown>;
+    };
+    expect(list.items).toEqual([]);
+
+    const fifty = await postMoment(apiKey, {
+      attachments: [...videos.slice(0, 9), ...keys.slice(0, 41).map(img)],
+    });
+    expect(fifty.attachments).toHaveLength(50);
+    expect(
+      fifty.attachments.filter((item) => item.type === "video"),
+    ).toHaveLength(9);
+
+    const tenth = await patchMoment(apiKey, fifty.id, {
+      attachments: [...videos, ...keys.slice(0, 40).map(img)],
+    });
+    expect(await codeOf(tenth)).toBe("MOMENT_TOO_MANY_VIDEOS");
   });
 });
 
@@ -244,9 +395,7 @@ describe("public Moments", () => {
 
     const missing = await call(`/moments/${first.id + 100}`);
     expect(missing.status).toBe(404);
-    expect(((await missing.json()) as { code: string }).code).toBe(
-      "MOMENT_NOT_FOUND",
-    );
+    expect(await codeOf(missing)).toBe("MOMENT_NOT_FOUND");
 
     expect(await (await call("/moments/exists")).json()).toEqual({
       exists: true,
@@ -255,27 +404,22 @@ describe("public Moments", () => {
 });
 
 describe("Moments that show a Media", () => {
-  it("lists them newest first, titled by their text, and refuses deleting the image", async () => {
+  it("lists them newest first, titled by their text or first attachment, and refuses deleting the image", async () => {
     const apiKey = await seedAdminApiKey();
-    for (const key of ["shown.png", "other.png"]) {
-      await MediaRepo.insertMedia(getDb(env), {
-        key,
-        url: `/images/${key}`,
-        fileName: key,
-        mimeType: "image/png",
-        sizeInBytes: 1,
-      });
-    }
+    await seedMedia("shown.png", "other.png");
     const older = await postMoment(apiKey, {
       text: "  first\n\nwords  ",
-      images: ["/images/shown.png", "/images/shown.png"],
+      attachments: [img("shown.png"), img("shown.png")],
     });
     const wordless = await postMoment(apiKey, {
-      images: ["/images/shown.png"],
+      attachments: [img("shown.png"), clip("after")],
+    });
+    const videoFirst = await postMoment(apiKey, {
+      attachments: [clip("before"), img("shown.png")],
     });
     await postMoment(apiKey, {
       text: "elsewhere",
-      images: ["/images/other.png"],
+      attachments: [img("other.png")],
     });
 
     const response = await call("/admin/media/shown.png/moments", { apiKey });
@@ -286,21 +430,20 @@ describe("Moments that show a Media", () => {
       postedAt: string;
     }>;
     expect(listed.map(({ id, title }) => ({ id, title }))).toEqual([
+      { id: videoFirst.id, title: "视频动态" },
       { id: wordless.id, title: "图片动态" },
       { id: older.id, title: "first words" },
     ]);
-    expect(listed[1].postedAt).toBe(older.postedAt);
+    expect(listed[2].postedAt).toBe(older.postedAt);
 
     const refused = await call("/admin/media/shown.png", {
       method: "DELETE",
       apiKey,
     });
     expect(refused.status).toBe(409);
-    expect(((await refused.json()) as { code: string }).code).toBe(
-      "MEDIA_IN_USE",
-    );
+    expect(await codeOf(refused)).toBe("MEDIA_IN_USE");
 
-    for (const moment of [older, wordless]) {
+    for (const moment of [older, wordless, videoFirst]) {
       await call(`/admin/moments/${moment.id}`, { method: "DELETE", apiKey });
     }
     const after = await call("/admin/media/shown.png/moments", { apiKey });

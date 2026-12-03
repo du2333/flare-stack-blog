@@ -13,7 +13,8 @@ function firstCharacters(text: string, length: number) {
 
 /**
  * A Moment's title: the first 40 characters of its text, or `fallback` for
- * one with only images or a video (the caller names it in the reader's language).
+ * one without text (the caller names it after its first attachment, in the
+ * reader's language: `momentKindName`).
  */
 export function momentTitle(
   moment: Pick<PublicMoment, "text">,
