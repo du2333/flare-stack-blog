@@ -164,7 +164,7 @@ const adminGet = adminProcedure
     method: "GET",
     path: "/admin/moments/{id}",
     summary: "Get a moment to edit",
-    description: `Returns the Moment with its saveToken, or answers 404 MOMENT_NOT_FOUND. ${MOMENT_VIEW} saveToken identifies this read: state it when saving. An image is written back as { type: "image", url } with the url it answers.`,
+    description: `Returns the Moment with its saveToken, or answers 404 MOMENT_NOT_FOUND. ${MOMENT_VIEW} saveToken identifies this read: state it when saving. To write the list back, an image is { type: "image", url } with the url it answers; a Bilibili or YouTube video is { type: "video", url } with its page, https://www.bilibili.com/video/{videoId}/ or https://www.youtube.com/watch?v={videoId} (p={page} and t={start} kept when set), and keeps its title, cover and length; a Direct Video is { type: "video", src, poster: cover, title, page: pageUrl, duration }.`,
     tags: ["Admin Moments"],
   })
   .input(MomentIdInputSchema)
