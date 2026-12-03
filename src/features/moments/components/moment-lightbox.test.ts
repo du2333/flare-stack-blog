@@ -189,7 +189,7 @@ it("lets the arrow keys seek on a Direct Video's controls, and Escape close", ()
   const slide = document.createElement("div");
   slide.className = "moment-video-slide";
   const video = document.createElement("video");
-  slide.append(video);
+  slide.appendChild(video);
   const key = (name: string, target: EventTarget) =>
     fire("keydown", { originalEvent: { key: name, target } });
   expect(key("ArrowRight", video)).toBe(true);
