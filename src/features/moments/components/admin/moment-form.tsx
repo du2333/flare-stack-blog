@@ -365,16 +365,17 @@ export function MomentForm({
           tileKeys(latest.current.items).indexOf(editing.key)
         ]
       : undefined;
-    const same =
-      was?.type === "video" &&
-      was.video.kind === "provider" &&
-      was.video.source.provider === source.provider &&
-      was.video.source.videoId === source.videoId &&
-      was.video.source.page === source.page;
+    const before = was?.type === "video" ? was.video : null;
     // The same video keeps what it has; a new one is looked up.
-    const meta = same ? was.video.meta : EMPTY_VIDEO_META;
-    applyVideo({ kind: "provider", source, meta });
-    if (!same) void lookUpMeta(source);
+    const kept =
+      before?.kind === "provider" &&
+      before.source.provider === source.provider &&
+      before.source.videoId === source.videoId &&
+      before.source.page === source.page
+        ? before.meta
+        : null;
+    applyVideo({ kind: "provider", source, meta: kept ?? EMPTY_VIDEO_META });
+    if (!kept) void lookUpMeta(source);
   };
   const applyDirect = (video: DirectVideo) =>
     applyVideo({ kind: "direct", video });

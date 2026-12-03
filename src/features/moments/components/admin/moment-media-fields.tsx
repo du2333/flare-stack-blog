@@ -340,11 +340,12 @@ function VideoTile({ cover, title }: { cover: string | null; title: string }) {
       <span className="pointer-events-none absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
         <Play size={9} fill="currentColor" strokeWidth={0} />
       </span>
+      {/* The padding is on the outer span: a clamped span shows a third line in its own. */}
       <span
         title={title}
-        className="pointer-events-none absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/75 to-transparent pt-4 pr-7 pb-1 pl-1.5 text-[11px] leading-tight break-all text-white"
+        className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 to-transparent pt-4 pr-7 pb-1 pl-1.5 text-[11px] leading-tight break-all text-white"
       >
-        {title}
+        <span className="line-clamp-2">{title}</span>
       </span>
     </>
   );
