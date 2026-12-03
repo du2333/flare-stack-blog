@@ -74,6 +74,65 @@ it("shows the video's cover with the play mark for a Moment with a video, then i
   const thumbnail = screen.getByTitle(m.moments_video_badge());
   expect(thumbnail.querySelector("img")?.getAttribute("src")).toBe(POSTER);
   expect(container.querySelector('img[src*="/images/a.png"]')).toBeNull();
+  // The count is of every attachment.
+  expect(
+    screen.getByTitle(m.moments_media_count({ count: 3 })).textContent,
+  ).toBe("3");
   // Without text, the entry is named by its video, as a video-only one is.
   expect(screen.getByText(m.moments_video_only())).toBeTruthy();
+});
+
+it("shows the first image when the list starts with one, counting the videos too", () => {
+  latest.moments = [
+    moment({
+      attachments: [
+        {
+          type: "image",
+          key: "a.png",
+          url: "/images/a.png",
+          width: 4,
+          height: 3,
+        },
+        {
+          type: "video",
+          provider: "youtube",
+          videoId: "5gIf0_xpFPI",
+          page: null,
+          start: null,
+          title: null,
+          cover: null,
+          duration: null,
+          src: null,
+          pageUrl: null,
+        },
+      ],
+    }),
+  ];
+  const { container } = render(createElement(LatestMoments));
+
+  expect(container.querySelector('img[src*="/images/a.png"]')).toBeTruthy();
+  expect(screen.queryByTitle(m.moments_video_badge())).toBeNull();
+  expect(
+    screen.getByTitle(m.moments_media_count({ count: 2 })).textContent,
+  ).toBe("2");
+  expect(screen.getByText(m.moments_image_only())).toBeTruthy();
+});
+
+it("shows a lone image without a count", () => {
+  latest.moments = [
+    moment({
+      text: "words",
+      attachments: [
+        {
+          type: "image",
+          key: "a.png",
+          url: "/images/a.png",
+          width: 4,
+          height: 3,
+        },
+      ],
+    }),
+  ];
+  render(createElement(LatestMoments));
+  expect(screen.queryByTitle(m.moments_media_count({ count: 1 }))).toBeNull();
 });
