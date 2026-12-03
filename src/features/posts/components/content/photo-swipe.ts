@@ -1,3 +1,4 @@
+import type PhotoSwipeLightbox from "photoswipe/lightbox";
 import { useEffect, type RefObject } from "react";
 import { m } from "@/paraglide/messages";
 
@@ -5,16 +6,25 @@ import { m } from "@/paraglide/messages";
 export const ZOOMABLE_IMAGE_SELECTOR = "a[data-zoomable-image]";
 
 /**
+ * Adds to a gallery's lightbox before it starts listening: other options,
+ * and handlers for slides other than images. It runs once the library has
+ * loaded, so whatever it imports statically is paid by its own page only.
+ */
+export type PhotoSwipeExtension = (lightbox: PhotoSwipeLightbox) => void;
+
+/**
  * Opens the zoomable images inside `galleryRef` in PhotoSwipe as one gallery:
  * fit to the screen, click or wheel to the original pixels, swipe or arrow
  * keys between images. The library loads after mount and its core on the
  * first click, so pages pay nothing until a reader opens an image.
  * `galleryKey` rebinds it when the gallery element may have been replaced,
- * such as after navigating to another post.
+ * such as after navigating to another post. `extend`, which must keep its
+ * identity across renders, adds to the lightbox (a Moment's videos).
  */
 export function usePhotoSwipeGallery(
   galleryRef: RefObject<HTMLElement | null>,
   galleryKey: unknown,
+  extend?: PhotoSwipeExtension,
 ) {
   useEffect(() => {
     const gallery = galleryRef.current;
@@ -70,6 +80,7 @@ export function usePhotoSwipeGallery(
           });
         });
 
+        extend?.(instance);
         instance.init();
         lightbox = instance;
       },
@@ -79,5 +90,5 @@ export function usePhotoSwipeGallery(
       cancelled = true;
       lightbox?.destroy();
     };
-  }, [galleryRef, galleryKey]);
+  }, [galleryRef, galleryKey, extend]);
 }
