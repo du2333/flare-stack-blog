@@ -1,6 +1,6 @@
 # Coding standards
 
-Read at review, against a diff. `bun run check` already holds what a machine can judge (lint, formatting, types, translations, raw controls outside `src/components/ui`); this file holds the calls a reviewer has to make.
+Read at review, against a diff. `bun run check` already holds what a machine can judge (lint, formatting, types, translations, raw controls outside `src/components/ui`, drops read outside `src/hooks/use-external-file-drop.ts`); this file holds the calls a reviewer has to make.
 
 ## Server
 
