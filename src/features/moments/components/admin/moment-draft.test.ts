@@ -99,6 +99,15 @@ describe("the write that posts a Moment", () => {
     expect(
       createInputOf(draft({ images: [image("b.png"), image("a.png")] })),
     ).toEqual({ images: ["/images/b.png", "/images/a.png"] });
+    const video = { kind: "direct", video: DIRECT } as const;
+    expect(
+      createInputOf(draft({ text: "all", images: [image("a.png")], video })),
+    ).toEqual({
+      text: "all",
+      images: ["/images/a.png"],
+      video: videoInputOf(video),
+    });
+    expect(draftProblem(draft({ images: [image("a.png")], video }))).toBeNull();
   });
 
   it("states a provider video by its link, keeping the part and start", () => {
@@ -155,15 +164,17 @@ describe("the write that edits a Moment", () => {
     ).toEqual({ images: ["/images/b.png", "/images/a.png"] });
   });
 
-  it("empties the other side when swapping images for a video and back", () => {
+  it("adds or removes images and the video each on its own", () => {
     const video = { kind: "direct", video: DIRECT } as const;
-    expect(updateInputOf(initial, { ...initial, images: [], video })).toEqual({
-      images: [],
+    // Adding a video states only the video; the images stay.
+    expect(updateInputOf(initial, { ...initial, video })).toEqual({
       video: videoInputOf(video),
     });
 
-    const withVideo = draftOfMoment(
+    const both = draftOfMoment(
       moment({
+        text: "kept",
+        images: [image("a.png"), image("b.png")],
         video: {
           provider: "direct",
           videoId: null,
@@ -177,14 +188,21 @@ describe("the write that edits a Moment", () => {
         },
       }),
     );
-    expect(withVideo.video).toEqual({ kind: "direct", video: DIRECT });
+    expect(both.video).toEqual(video);
+    expect(both.images.map((item) => item.key)).toEqual(["a.png", "b.png"]);
+    expect(updateInputOf(both, { ...both })).toBeNull();
+    expect(updateInputOf(both, { ...both, video: null })).toEqual({
+      video: null,
+    });
+    expect(updateInputOf(both, { ...both, images: [] })).toEqual({
+      images: [],
+    });
     expect(
-      updateInputOf(withVideo, {
-        ...withVideo,
-        video: null,
-        images: [image("c.png")],
+      updateInputOf(both, {
+        ...both,
+        images: [...both.images, image("c.png")],
       }),
-    ).toEqual({ images: ["/images/c.png"], video: null });
+    ).toEqual({ images: ["/images/a.png", "/images/b.png", "/images/c.png"] });
   });
 
   it("leaves an unchanged video out, so the server keeps what it looked up", () => {

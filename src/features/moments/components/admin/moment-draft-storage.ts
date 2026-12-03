@@ -8,49 +8,47 @@ export const MOMENT_DRAFT_STORAGE_KEY = "moment-draft";
 
 const nullableInt = z.number().int().nullable();
 
-const StoredDraftSchema = z
-  .object({
-    text: z.string(),
-    images: z
-      .array(
-        z.object({
-          key: z.string().min(1),
-          url: z.string(),
-          width: nullableInt,
-          height: nullableInt,
+const StoredDraftSchema = z.object({
+  text: z.string(),
+  images: z
+    .array(
+      z.object({
+        key: z.string().min(1),
+        url: z.string(),
+        width: nullableInt,
+        height: nullableInt,
+      }),
+    )
+    .max(MOMENT_IMAGES_MAX),
+  video: z
+    .discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("provider"),
+        source: z.object({
+          provider: z.enum(["bilibili", "youtube"]),
+          videoId: z.string().min(1),
+          page: nullableInt,
+          start: nullableInt,
         }),
-      )
-      .max(MOMENT_IMAGES_MAX),
-    video: z
-      .discriminatedUnion("kind", [
-        z.object({
-          kind: z.literal("provider"),
-          source: z.object({
-            provider: z.enum(["bilibili", "youtube"]),
-            videoId: z.string().min(1),
-            page: nullableInt,
-            start: nullableInt,
-          }),
-          meta: z.object({
-            title: z.string().nullable(),
-            cover: z.string().nullable(),
-            duration: z.number().nullable(),
-          }),
+        meta: z.object({
+          title: z.string().nullable(),
+          cover: z.string().nullable(),
+          duration: z.number().nullable(),
         }),
-        z.object({
-          kind: z.literal("direct"),
-          video: z.object({
-            src: z.string().min(1),
-            pageUrl: z.string().nullable(),
-            title: z.string().nullable(),
-            cover: z.string().nullable(),
-            duration: z.number().nullable(),
-          }),
+      }),
+      z.object({
+        kind: z.literal("direct"),
+        video: z.object({
+          src: z.string().min(1),
+          pageUrl: z.string().nullable(),
+          title: z.string().nullable(),
+          cover: z.string().nullable(),
+          duration: z.number().nullable(),
         }),
-      ])
-      .nullable(),
-  })
-  .refine((draft) => draft.images.length === 0 || draft.video === null);
+      }),
+    ])
+    .nullable(),
+});
 
 /** The browser's storage, or `null` where it is missing or refuses access. */
 function browserStorage(): Storage | null {

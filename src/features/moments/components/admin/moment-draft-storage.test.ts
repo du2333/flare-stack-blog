@@ -70,6 +70,29 @@ describe("the stored draft of a new Moment", () => {
     expect(loadStoredDraft(storage)?.video?.kind).toBe("provider");
   });
 
+  it("keeps images and a video together, and reloads one an earlier version kept", () => {
+    const storage = memory();
+    const both: MomentDraft = { ...withImages, video: withVideo.video };
+    saveStoredDraft(both, storage);
+    expect(loadStoredDraft(storage)).toEqual(both);
+
+    // Kept before a Moment could hold both: only images, or only a video.
+    expect(
+      loadStoredDraft(
+        memory(
+          '{"text":"words","images":[{"key":"a.png","url":"/images/a.png","width":4,"height":3}],"video":null}',
+        ),
+      ),
+    ).toEqual(withImages);
+    expect(
+      loadStoredDraft(
+        memory(
+          '{"text":"","images":[],"video":{"kind":"direct","video":{"src":"https://video.example/clip.mp4","pageUrl":null,"title":"A clip","cover":null,"duration":95}}}',
+        ),
+      ),
+    ).toEqual(withVideo);
+  });
+
   it("is removed when the draft is emptied or posted", () => {
     const storage = memory();
     saveStoredDraft(withImages, storage);
@@ -85,12 +108,6 @@ describe("the stored draft of a new Moment", () => {
     expect(loadStoredDraft(memory())).toBeNull();
     expect(loadStoredDraft(memory("not json"))).toBeNull();
     expect(loadStoredDraft(memory('{"text":1}'))).toBeNull();
-    // Images and a video together are not a Moment.
-    expect(
-      loadStoredDraft(
-        memory(JSON.stringify({ ...withImages, video: withVideo.video })),
-      ),
-    ).toBeNull();
     expect(loadStoredDraft(memory(JSON.stringify(EMPTY_DRAFT)))).toBeNull();
     expect(loadStoredDraft(null)).toBeNull();
   });
