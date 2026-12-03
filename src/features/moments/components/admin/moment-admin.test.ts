@@ -935,6 +935,8 @@ it("posts a link video by its address and a Direct Video with the length read fr
   fireEvent.click(
     screen.getByText(`apply link (${m.moment_admin_video_add()})`),
   );
+  // Until the server looks it up, the tile is told by its provider and video.
+  expect(screen.getByText(/BV1xx411c7mD/)).toBeTruthy();
   fireEvent.click(postButton());
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
   expect(api.create).toHaveBeenLastCalledWith({

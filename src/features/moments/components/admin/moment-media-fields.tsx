@@ -11,6 +11,7 @@ import type { MediaAsset } from "@/features/media/components/media-library/types
 import { getPublicImageSrc } from "@/features/media/utils/media.utils";
 import type { MomentImage } from "@/features/moments/schema/moments.schema";
 import { MOMENT_ATTACHMENTS_MAX } from "@/features/moments/utils/moment-rules";
+import { videoProviderName } from "@/features/posts/components/content/video-embed";
 import type { ResolveDirectVideo } from "@/features/posts/editor/extensions/video/use-direct-video-lookup";
 import { VideoEditorPanel } from "@/features/posts/editor/extensions/video/video-editor-panel";
 import type {
@@ -19,7 +20,6 @@ import type {
 } from "@/features/posts/utils/video-source";
 import {
   videoCoverUrl,
-  videoPageUrl,
   videoThumbnailUrl,
 } from "@/features/posts/utils/video-source";
 import { orpcClient } from "@/lib/orpc";
@@ -47,7 +47,22 @@ const MOMENT_TILE_DRAG_TYPE = "application/x-moment-attachment";
 const TILE_BUTTON_CLASS =
   "size-6 bg-black/45 text-white hover:bg-black/60 hover:text-white";
 
-/** What a video tile shows of a video: its still and the name to tell it by. */
+/** The last part of an address, which tells one file from another. */
+function addressTail(address: string) {
+  try {
+    const url = new URL(address);
+    const last = url.pathname.split("/").filter(Boolean).pop();
+    return last ? decodeURIComponent(last) : url.hostname;
+  } catch {
+    return address;
+  }
+}
+
+/**
+ * What a video tile shows of a video: its still and the name to tell it by,
+ * its title or, until the server has looked one up, a short form of its
+ * address (the provider and the video, or the file).
+ */
 function videoTileOf(video: DraftVideo) {
   if (video.kind === "provider") {
     const { source, meta } = video;
@@ -55,13 +70,14 @@ function videoTileOf(video: DraftVideo) {
       thumbnail: meta.cover
         ? videoCoverUrl(meta.cover, 240)
         : videoThumbnailUrl(source),
-      title: meta.title ?? videoPageUrl(source),
+      title:
+        meta.title ?? `${videoProviderName(source.provider)} ${source.videoId}`,
     };
   }
   const { video: direct } = video;
   return {
     thumbnail: direct.cover,
-    title: direct.title ?? direct.pageUrl ?? direct.src,
+    title: direct.title ?? addressTail(direct.pageUrl ?? direct.src),
   };
 }
 
@@ -178,7 +194,8 @@ export function MomentAttachmentStrip({
               onDrop={(event) => dropOn(event, index)}
               onDragEnd={endDrag}
               className={cn(
-                "group relative size-24 shrink-0 overflow-hidden rounded-lg bg-(--theme-tonal-bg)",
+                // Three to a row on a phone, a fixed size from sm up.
+                "group relative aspect-square w-[calc((100%-0.75rem)/3)] shrink-0 overflow-hidden rounded-lg bg-(--theme-tonal-bg) sm:w-24",
                 movable && "cursor-grab",
                 dragKey === key && "opacity-40",
                 overKey === key &&
@@ -275,7 +292,7 @@ function VideoTile({ cover, title }: { cover: string | null; title: string }) {
       </span>
       <span
         title={title}
-        className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/75 to-transparent px-1.5 pt-4 pb-1 text-[11px] leading-tight text-white"
+        className="pointer-events-none absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/75 to-transparent px-1.5 pt-4 pb-1 text-[11px] leading-tight break-all text-white"
       >
         {title}
       </span>

@@ -361,6 +361,8 @@ export function MomentForm({
       : videoLimit === "videos"
         ? m.moment_admin_videos_full({ limit: MOMENT_VIDEOS_MAX })
         : fullReason;
+  // Shown beside the buttons, so a touch screen sees why one is off too.
+  const limitNote = videoReason ?? imagesReason;
 
   const row = useThemeRecipe().postCard === "row";
 
@@ -489,6 +491,15 @@ export function MomentForm({
               >
                 <Video size={18} />
               </IconButton>
+              {limitNote ? (
+                // The buttons' names carry the reason for screen readers.
+                <span
+                  aria-hidden="true"
+                  className="px-1 text-xs fuwari-text-50"
+                >
+                  {limitNote}
+                </span>
+              ) : null}
               <div className="ml-auto flex items-center gap-2">
                 {length >= COUNT_SHOWN_FROM ? (
                   <span
