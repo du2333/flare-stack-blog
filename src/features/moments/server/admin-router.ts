@@ -47,11 +47,6 @@ const contentErrors = {
       count: z.number().int().describe("The images sent."),
     }),
   },
-  MOMENT_IMAGES_AND_VIDEO: {
-    status: 400,
-    message:
-      "A Moment has images or a video, not both. Send images: [] with a video, or video: null with images.",
-  },
   MOMENT_IMAGE_INVALID: {
     status: 400,
     message: "Images must be Media paths (/images/<key>).",
@@ -108,7 +103,6 @@ function throwContentError(
   switch (error.reason) {
     case "MOMENT_EMPTY":
     case "MOMENT_TEXT_INVALID":
-    case "MOMENT_IMAGES_AND_VIDEO":
       throw raise[error.reason]();
     case "MOMENT_TEXT_TOO_LONG":
       throw raise.MOMENT_TEXT_TOO_LONG({
@@ -173,7 +167,7 @@ const create = adminProcedure
     method: "POST",
     path: "/admin/moments",
     summary: "Post a moment",
-    description: `Posts a Moment, public at once: text, with either up to ${MOMENT_IMAGES_MAX} images or one video, never both and never nothing (400 MOMENT_EMPTY). ${MOMENT_VIEW} postedAt is now, and edits never change it. A refused Moment writes nothing.`,
+    description: `Posts a Moment, public at once: text, up to ${MOMENT_IMAGES_MAX} images and one video, in any combination but never nothing (400 MOMENT_EMPTY). ${MOMENT_VIEW} postedAt is now, and edits never change it. A refused Moment writes nothing.`,
     tags: ["Admin Moments"],
   })
   .input(CreateMomentInputSchema)
@@ -184,7 +178,6 @@ const create = adminProcedure
       MOMENT_TEXT_TOO_LONG: (error) => throwContentError(error, errors),
       MOMENT_TEXT_INVALID: (error) => throwContentError(error, errors),
       MOMENT_TOO_MANY_IMAGES: (error) => throwContentError(error, errors),
-      MOMENT_IMAGES_AND_VIDEO: (error) => throwContentError(error, errors),
       MOMENT_IMAGE_INVALID: (error) => throwContentError(error, errors),
       MOMENT_IMAGE_NOT_FOUND: (error) => throwContentError(error, errors),
       MOMENT_VIDEO_INVALID: (error) => throwContentError(error, errors),
@@ -201,7 +194,7 @@ const update = adminProcedure
     method: "PATCH",
     path: "/admin/moments/{id}",
     summary: "Edit a moment",
-    description: `Writes only the fields in data, at least one (an empty data answers 400), public at once; the Moment keeps its postedAt and no history of it is kept. The result is held to the rules a new Moment is: images or a video, not both, and not nothing. ${MOMENT_VIEW} A save that leaves every stated field as it is writes nothing and answers the current saveToken. Media the Moment shows cannot be deleted, so a Moment saved at the same time as its image is deleted ends with one of them refused. With saveToken, the write happens only if the Moment was not saved since that token was read; otherwise it answers 409 EDIT_CONFLICT, writes nothing, and data.saveToken is the current token.`,
+    description: `Writes only the fields in data, at least one (an empty data answers 400), public at once; the Moment keeps its postedAt and no history of it is kept. The result is held to the rules a new Moment is, and may not be left with nothing; writing images keeps the video and writing a video keeps the images. ${MOMENT_VIEW} A save that leaves every stated field as it is writes nothing and answers the current saveToken. Media the Moment shows cannot be deleted, so a Moment saved at the same time as its image is deleted ends with one of them refused. With saveToken, the write happens only if the Moment was not saved since that token was read; otherwise it answers 409 EDIT_CONFLICT, writes nothing, and data.saveToken is the current token.`,
     tags: ["Admin Moments"],
   })
   .input(UpdateMomentInputSchema)
@@ -218,7 +211,6 @@ const update = adminProcedure
       MOMENT_TEXT_TOO_LONG: (error) => throwContentError(error, errors),
       MOMENT_TEXT_INVALID: (error) => throwContentError(error, errors),
       MOMENT_TOO_MANY_IMAGES: (error) => throwContentError(error, errors),
-      MOMENT_IMAGES_AND_VIDEO: (error) => throwContentError(error, errors),
       MOMENT_IMAGE_INVALID: (error) => throwContentError(error, errors),
       MOMENT_IMAGE_NOT_FOUND: (error) => throwContentError(error, errors),
       MOMENT_VIDEO_INVALID: (error) => throwContentError(error, errors),
