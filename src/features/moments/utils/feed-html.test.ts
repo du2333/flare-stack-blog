@@ -95,4 +95,22 @@ describe("renderMomentFeedHtml", () => {
       '<video controls preload="none" src="https://video.example/clip.mp4" poster="https://video.example/poster.jpg"></video><p><a href="https://video.example/clip.mp4">Clip</a></p>',
     );
   });
+
+  it("writes the text, then the video, then the images, as the card shows them", () => {
+    expect(
+      renderMomentFeedHtml(
+        {
+          text: "all three",
+          video: bilibili,
+          images: [
+            { key: "a.png", url: "/images/a.png", width: 1, height: 1 },
+            { key: "b.png", url: "/images/b.png", width: 1, height: 1 },
+          ],
+        },
+        ORIGIN,
+      ),
+    ).toBe(
+      '<p>all three</p><p><a href="https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&amp;t=90">A &lt;Bilibili&gt; video</a></p><p><img src="https://blog.example/images/a.png" alt=""></p><p><img src="https://blog.example/images/b.png" alt=""></p>',
+    );
+  });
 });

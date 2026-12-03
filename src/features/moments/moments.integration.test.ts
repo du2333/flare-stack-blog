@@ -138,31 +138,90 @@ describe("what a Moment may hold", () => {
     });
   });
 
-  it("has images or a video, never both", async () => {
-    await seedMedia("both.png");
-    const both = await post({
-      images: ["/images/both.png"],
-      video: { url: "https://youtu.be/dQw4w9WgXcQ" },
-    });
-    expect(both.error?.reason).toBe("MOMENT_IMAGES_AND_VIDEO");
+  it("holds text, images and a video together, each changed only when stated", async () => {
+    await seedMedia("both-1.png");
+    await seedMedia("both-2.png");
+    const youtube = { url: "https://youtu.be/dQw4w9WgXcQ" };
 
-    const withImages = unwrap(await post({ images: ["/images/both.png"] }));
-    const addVideo = await edit({
-      id: withImages.id,
-      data: { video: { url: "https://youtu.be/dQw4w9WgXcQ" } },
-    });
-    expect(addVideo.error?.reason).toBe("MOMENT_IMAGES_AND_VIDEO");
-
-    const swapped = unwrap(
-      await edit({
-        id: withImages.id,
-        data: { images: [], video: { url: "https://youtu.be/dQw4w9WgXcQ" } },
+    const all = unwrap(
+      await post({
+        text: "三样都有",
+        images: ["/images/both-1.png", "/images/both-2.png"],
+        video: youtube,
       }),
     );
-    expect(swapped.images).toEqual([]);
-    expect(swapped.video?.provider).toBe("youtube");
+    expect(all.text).toBe("三样都有");
+    expect(all.images.map((image) => image.key)).toEqual([
+      "both-1.png",
+      "both-2.png",
+    ]);
+    expect(all.video?.provider).toBe("youtube");
+
+    const noText = unwrap(
+      await post({ images: ["/images/both-1.png"], video: youtube }),
+    );
+    expect(noText.text).toBe("");
+    expect(noText.images).toHaveLength(1);
+    expect(noText.video?.videoId).toBe("dQw4w9WgXcQ");
+
+    // Writing images keeps the video, and writing a video keeps the images.
+    const newImages = unwrap(
+      await edit({ id: noText.id, data: { images: ["/images/both-2.png"] } }),
+    );
+    expect(newImages.images.map((image) => image.key)).toEqual(["both-2.png"]);
+    expect(newImages.video?.videoId).toBe("dQw4w9WgXcQ");
+
+    const newVideo = unwrap(
+      await edit({
+        id: noText.id,
+        data: { video: { src: "https://video.example/clip.mp4" } },
+      }),
+    );
+    expect(newVideo.video?.provider).toBe("direct");
+    expect(newVideo.images.map((image) => image.key)).toEqual(["both-2.png"]);
+
+    const videoRemoved = unwrap(
+      await edit({ id: noText.id, data: { video: null } }),
+    );
+    expect(videoRemoved.video).toBeNull();
+    expect(videoRemoved.images.map((image) => image.key)).toEqual([
+      "both-2.png",
+    ]);
+
+    const withVideoAgain = unwrap(
+      await edit({ id: noText.id, data: { video: youtube } }),
+    );
+    const imagesRemoved = unwrap(
+      await edit({
+        id: withVideoAgain.id,
+        data: { images: [] },
+        saveToken: withVideoAgain.saveToken,
+      }),
+    );
+    expect(imagesRemoved.images).toEqual([]);
+    expect(imagesRemoved.video?.provider).toBe("youtube");
+
+    // What would be left with nothing is still refused, and writes nothing.
+    const empty = await edit({ id: noText.id, data: { video: null } });
+    expect(empty.error?.reason).toBe("MOMENT_EMPTY");
+    const kept = await MomentService.findMomentById(
+      createAdminTestContext(),
+      noText.id,
+    );
+    expect(kept?.video?.provider).toBe("youtube");
+    expect(
+      (
+        await edit({
+          id: all.id,
+          data: { text: "", images: [], video: null },
+        })
+      ).error?.reason,
+    ).toBe("MOMENT_EMPTY");
+
     const { db } = createAdminTestContext();
-    expect(await db.select().from(MomentImagesTable)).toEqual([]);
+    const rows = await db.select().from(MomentImagesTable);
+    expect(rows.filter((row) => row.momentId === noText.id)).toEqual([]);
+    expect(rows.filter((row) => row.momentId === all.id)).toHaveLength(2);
   });
 
   it("looks up a Bilibili or YouTube video's title, cover and length once", async () => {

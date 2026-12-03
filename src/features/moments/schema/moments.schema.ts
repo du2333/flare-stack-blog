@@ -93,11 +93,9 @@ export const PublicMomentSchema = z.object({
     ),
   images: z
     .array(MomentImageSchema)
-    .describe(
-      "The images, in order; empty when the Moment has a video or none.",
-    ),
+    .describe("The images, in order; empty when it has none."),
   video: MomentVideoSchema.nullable().describe(
-    "The video, or null. A Moment never has both images and a video.",
+    "The video, or null. Readers see it after the text and before the images.",
   ),
   postedAt: coercedDate.describe(
     "When the Moment was first posted. Edits never change it.",
@@ -217,7 +215,7 @@ const DirectVideoInputSchema = z
 const MomentVideoInputSchema = z
   .union([ProviderVideoInputSchema, DirectVideoInputSchema])
   .describe(
-    "One video: { url } for Bilibili or YouTube, or { src, poster?, title?, page?, duration? } for a Direct Video. A Moment with a video has no images.",
+    "One video: { url } for Bilibili or YouTube, or { src, poster?, title?, page?, duration? } for a Direct Video.",
   );
 
 export const CreateMomentInputSchema = z.strictObject({
@@ -233,7 +231,7 @@ const MomentChangesSchema = atLeastOneField(
     video: MomentVideoInputSchema.nullable()
       .optional()
       .describe(
-        "One video, as on create, or null for none. A Moment with a video has no images.",
+        "One video, as on create, or null for none. The images stay as they are.",
       ),
   }),
 );
@@ -241,7 +239,7 @@ const MomentChangesSchema = atLeastOneField(
 export const UpdateMomentInputSchema = z.strictObject({
   id: PathIdSchema,
   data: MomentChangesSchema.describe(
-    "The fields to change; at least one, or the request answers 400. A field left out keeps its value. To swap images for a video, send images: [] with the video, and video: null with images for the other way.",
+    "The fields to change; at least one, or the request answers 400. A field left out keeps its value: images change only the images and video only the video.",
   ),
   saveToken: z
     .string()

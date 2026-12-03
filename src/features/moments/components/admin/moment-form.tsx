@@ -78,9 +78,9 @@ function carriesFiles(event: DragEvent) {
 /**
  * The box that writes a Moment, for a new one and for editing one: the
  * Admin's avatar, then text that grows as it is typed, a row of icon buttons
- * for images and a video, and Post. A Moment has images or a video, never
- * both, and the buttons say why one is off. Images can also be pasted into
- * the text or dropped on the box, and are uploaded and attached.
+ * for images and a video, and Post. The attached video shows above the
+ * images, in the order the Moment will show them. Images can also be pasted
+ * into the text or dropped on the box, and are uploaded and attached.
  *
  * The draft is its own; `onSubmit` gets it once it can be posted. Post stays
  * off while the draft is empty or invalid, while images upload and, with
@@ -224,10 +224,6 @@ export function MomentForm({
   };
 
   const uploadImages = async (files: Array<File>) => {
-    if (latest.current.video) {
-      toast.info(m.moment_admin_images_blocked_by_video());
-      return;
-    }
     // Files past the limit are not uploaded only to be left out.
     const room =
       MOMENT_IMAGES_MAX -
@@ -303,9 +299,8 @@ export function MomentForm({
   const canSubmit =
     problem === null && changed && !locked && pending.length === 0 && idle;
   const hasImages = draft.images.length > 0;
-  const hasVideo = draft.video !== null;
   const imagesFull = draft.images.length + pending.length >= MOMENT_IMAGES_MAX;
-  const dropping = fileDrags > 0 && !hasVideo;
+  const dropping = fileDrags > 0;
 
   const submit = () => {
     if (canSubmit) onSubmit(draft);
@@ -342,13 +337,8 @@ export function MomentForm({
   /** A button's name, with why it is off when it is. */
   const nameWith = (name: string, reason: string | null) =>
     reason ? m.moment_admin_button_disabled({ label: name, reason }) : name;
-  const imagesReason = hasVideo
-    ? m.moment_admin_images_blocked_by_video()
-    : imagesFull
-      ? m.moment_admin_images_full({ limit: MOMENT_IMAGES_MAX })
-      : null;
-  const videoReason = hasImages
-    ? m.moment_admin_video_blocked_by_images()
+  const imagesReason = imagesFull
+    ? m.moment_admin_images_full({ limit: MOMENT_IMAGES_MAX })
     : null;
 
   const row = useThemeRecipe().postCard === "row";
@@ -378,7 +368,7 @@ export function MomentForm({
       onDragOver={(event) => {
         if (!carriesFiles(event)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = idle && !hasVideo ? "copy" : "none";
+        event.dataTransfer.dropEffect = idle ? "copy" : "none";
       }}
       onDragLeave={(event) => {
         if (carriesFiles(event))
@@ -431,6 +421,16 @@ export function MomentForm({
               collapsed ? "pb-0" : "-mb-1 pb-1",
             )}
           >
+            {draft.video ? (
+              <MomentVideoCard
+                video={draft.video}
+                disabled={!idle}
+                onRemove={() => {
+                  setDraft({ ...latest.current, video: null });
+                  setPanel(null);
+                }}
+              />
+            ) : null}
             {hasImages || pending.length > 0 ? (
               <MomentImageGrid
                 images={draft.images}
@@ -450,16 +450,6 @@ export function MomentForm({
                     images: moveImage(latest.current.images, from, to),
                   })
                 }
-              />
-            ) : null}
-            {draft.video ? (
-              <MomentVideoCard
-                video={draft.video}
-                disabled={!idle}
-                onRemove={() => {
-                  setDraft({ ...latest.current, video: null });
-                  setPanel(null);
-                }}
               />
             ) : null}
 
@@ -488,13 +478,12 @@ export function MomentForm({
               </IconButton>
               <IconButton
                 ref={setVideoAnchor}
-                label={nameWith(
-                  hasVideo
+                label={
+                  draft.video
                     ? m.moment_admin_video_change()
-                    : m.moment_admin_add_video(),
-                  videoReason,
-                )}
-                disabled={!idle || videoReason !== null}
+                    : m.moment_admin_add_video()
+                }
+                disabled={!idle}
                 aria-haspopup="dialog"
                 aria-expanded={panel === "video"}
                 onClick={() => setPanel(panel === "video" ? null : "video")}

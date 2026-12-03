@@ -16,8 +16,8 @@ import type { PublicMoment } from "@/features/moments/schema/moments.schema";
 import { useThemeRecipe } from "@/features/theme/components/theme-recipe";
 
 /**
- * One Moment as a card: who posted it and when, the text, then the images or
- * the video, then its comment count and share button. The Admin's edit and delete actions sit
+ * One Moment as a card: who posted it and when, the text, then the video,
+ * then the images, then its comment count and share button. The Admin's edit and delete actions sit
  * in the header; editing turns the card into the composer, in place. Where
  * the Theme Recipe lists Posts as rows, it is a flat row too, and the
  * timeline draws the rules.
@@ -61,8 +61,8 @@ export function MomentCard({ moment }: { moment: PublicMoment }) {
           className="text-base leading-relaxed fuwari-text-90"
         />
       ) : null}
-      <MomentImages momentId={moment.id} images={moment.images} />
       {moment.video ? <MomentVideo video={moment.video} /> : null}
+      <MomentImages momentId={moment.id} images={moment.images} />
       <footer className="-ml-2 flex items-center gap-1">
         <MomentCommentLink moment={moment} />
         <MomentShareButton moment={moment} />

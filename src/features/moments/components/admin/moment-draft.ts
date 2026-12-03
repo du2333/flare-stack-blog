@@ -31,10 +31,7 @@ export type DraftVideo =
   | { kind: "provider"; source: VideoSource; meta: VideoMeta }
   | { kind: "direct"; video: DirectVideo };
 
-/**
- * What the form holds: text, and either images or a video, which the form
- * never lets coexist.
- */
+/** What the form holds: text, images and a video, in any combination. */
 export interface MomentDraft {
   text: string;
   images: Array<MomentImage>;
@@ -145,9 +142,9 @@ export function createInputOf(draft: MomentDraft): CreateMomentInput {
 
 /**
  * The fields that differ between the Moment as it was read and the draft, or
- * `null` when none does. Switching between images and a video states the
- * emptied side too, as the API requires; a video that did not change is left
- * out, so the server keeps what it looked up.
+ * `null` when none does. Each of text, images and video is stated only when
+ * it changed, and the server leaves the others as they are; a video that did
+ * not change is left out, so the server keeps what it looked up.
  */
 export function updateInputOf(
   initial: MomentDraft,
@@ -204,8 +201,6 @@ export function momentErrorMessage(error: unknown) {
       return m.moment_admin_error_too_many_images({
         limit: MOMENT_IMAGES_MAX,
       });
-    case "MOMENT_IMAGES_AND_VIDEO":
-      return m.moment_admin_error_images_and_video();
     case "MOMENT_IMAGE_INVALID":
       return m.moment_admin_error_image_invalid();
     case "MOMENT_IMAGE_NOT_FOUND":

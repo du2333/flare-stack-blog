@@ -119,6 +119,80 @@ describe("Admin Moments with an API Key", () => {
     );
   });
 
+  it("posts text, images and a video together, and edits each alone", async () => {
+    const apiKey = await seedAdminApiKey();
+    for (const key of ["mixed-1.png", "mixed-2.png", "mixed-3.png"]) {
+      await MediaRepo.insertMedia(getDb(env), {
+        key,
+        url: `/images/${key}`,
+        fileName: key,
+        mimeType: "image/png",
+        sizeInBytes: 1,
+      });
+    }
+    const video = {
+      src: "https://video.example/clip.mp4",
+      poster: "https://video.example/clip.jpg",
+    };
+
+    const all = await postMoment(apiKey, {
+      text: "text, images and a video",
+      images: ["/images/mixed-1.png", "/images/mixed-2.png"],
+      video,
+    });
+    const read = (await (
+      await call(`/admin/moments/${all.id}`, { apiKey })
+    ).json()) as AdminMoment;
+    expect(read).toMatchObject({
+      text: "text, images and a video",
+      images: [{ key: "mixed-1.png" }, { key: "mixed-2.png" }],
+      video: { provider: "direct", src: video.src, cover: video.poster },
+    });
+
+    const media = await postMoment(apiKey, {
+      images: ["/images/mixed-3.png"],
+      video,
+    });
+    expect(media).toMatchObject({
+      text: "",
+      images: [{ key: "mixed-3.png" }],
+      video: { provider: "direct" },
+    });
+
+    const patched = async (data: Record<string, unknown>) => {
+      const response = await patchMoment(apiKey, media.id, data);
+      expect(response.status).toBe(200);
+      return (await response.json()) as AdminMoment;
+    };
+    expect(
+      await patched({ images: ["/images/mixed-1.png", "/images/mixed-3.png"] }),
+    ).toMatchObject({
+      images: [{ key: "mixed-1.png" }, { key: "mixed-3.png" }],
+      video: { src: video.src },
+    });
+    expect(
+      await patched({ video: { src: "https://video.example/other.mp4" } }),
+    ).toMatchObject({
+      images: [{ key: "mixed-1.png" }, { key: "mixed-3.png" }],
+      video: { src: "https://video.example/other.mp4" },
+    });
+    expect(await patched({ video: null })).toMatchObject({
+      images: [{ key: "mixed-1.png" }, { key: "mixed-3.png" }],
+      video: null,
+    });
+    await patched({ video });
+    expect(await patched({ images: [] })).toMatchObject({
+      images: [],
+      video: { src: video.src },
+    });
+
+    const empty = await patchMoment(apiKey, media.id, { video: null });
+    expect(empty.status).toBe(400);
+    expect(((await empty.json()) as { code: string }).code).toBe(
+      "MOMENT_EMPTY",
+    );
+  });
+
   it("refuses writes without one", async () => {
     const response = await call("/admin/moments", {
       method: "POST",

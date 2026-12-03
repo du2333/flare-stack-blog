@@ -41,7 +41,6 @@ export type MomentContentError =
   | { reason: "MOMENT_TEXT_TOO_LONG"; limit: number; length: number }
   | { reason: "MOMENT_TEXT_INVALID" }
   | { reason: "MOMENT_TOO_MANY_IMAGES"; limit: number; count: number }
-  | { reason: "MOMENT_IMAGES_AND_VIDEO" }
   | { reason: "MOMENT_IMAGE_INVALID"; images: Array<string> }
   | { reason: "MOMENT_IMAGE_NOT_FOUND"; images: Array<string> }
   | {
@@ -267,7 +266,6 @@ export async function resolveContent(
     changes.video !== undefined
       ? changes.video !== null
       : current.video !== null;
-  if (hasImages && hasVideo) return err({ reason: "MOMENT_IMAGES_AND_VIDEO" });
   if (text === "" && !hasImages && !hasVideo) {
     return err({ reason: "MOMENT_EMPTY" });
   }

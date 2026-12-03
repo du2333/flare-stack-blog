@@ -243,10 +243,10 @@ export async function insertMoment(
 
 /**
  * Writes the stated fields of the Moment `id` and gives it a new saveToken.
- * With `saveToken`, it writes only while the Moment still carries it. Writing
- * images clears the video and writing a video clears the images, so a Moment
- * never ends with both, whatever another save did meanwhile. Returns the new
- * token, or null when nothing matched: no such Moment, or a newer save.
+ * With `saveToken`, it writes only while the Moment still carries it. A field
+ * left out keeps its value: writing images leaves the video as it is, and
+ * writing a video leaves the images. Returns the new token, or null when
+ * nothing matched: no such Moment, or a newer save.
  */
 export async function updateMoment(
   db: DB,
@@ -255,17 +255,11 @@ export async function updateMoment(
   options: { saveToken?: string } = {},
 ) {
   const saveToken = newSaveToken();
-  const video =
-    data.video !== undefined
-      ? data.video
-      : data.mediaIds && data.mediaIds.length > 0
-        ? null
-        : undefined;
   const update = db
     .update(MomentsTable)
     .set({
       ...(data.text !== undefined && { text: data.text }),
-      ...(video !== undefined && { video }),
+      ...(data.video !== undefined && { video: data.video }),
       saveToken,
     })
     .where(
@@ -278,10 +272,8 @@ export async function updateMoment(
     )
     .returning({ saveToken: MomentsTable.saveToken });
 
-  const rewritesImages =
-    data.mediaIds !== undefined || (video ?? null) !== null;
   const statements: Array<BatchItem<"sqlite">> = [];
-  if (rewritesImages) {
+  if (data.mediaIds !== undefined) {
     const written = sql`(SELECT ${MomentsTable.id} FROM ${MomentsTable} WHERE ${MomentsTable.id} = ${id} AND ${MomentsTable.saveToken} = ${saveToken})`;
     statements.push(
       db
@@ -290,7 +282,7 @@ export async function updateMoment(
           and(eq(MomentImagesTable.momentId, id), sql`${written} IS NOT NULL`),
         ),
     );
-    if (data.mediaIds && data.mediaIds.length > 0) {
+    if (data.mediaIds.length > 0) {
       statements.push(insertImages(db, written, data.mediaIds));
     }
   }

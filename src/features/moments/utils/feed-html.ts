@@ -10,7 +10,7 @@ import { escapeCodeHtml as escape } from "@/lib/plain-code-html";
 /*
  * A Moment as the HTML a feed reader shows, written as a post body is
  * (`renderFeedHtml`): the text with its line breaks and links, then the
- * images with absolute addresses, or the video.
+ * video, then the images with absolute addresses, the order its card shows.
  */
 
 function textHtml(text: string, origin: string) {
@@ -29,11 +29,11 @@ export function renderMomentFeedHtml(
 ): string {
   const html: Array<string> = [];
   if (moment.text.trim()) html.push(`<p>${textHtml(moment.text, origin)}</p>`);
+  if (moment.video) html.push(videoFeedHtml(moment.video));
   for (const image of moment.images) {
     html.push(
       `<p><img src="${escape(absolute(image.url, origin))}" alt=""></p>`,
     );
   }
-  if (moment.video) html.push(videoFeedHtml(moment.video));
   return html.join("");
 }
