@@ -38,8 +38,13 @@ export const MomentsTable = sqliteTable(
   "moments",
   {
     id,
-    // Empty when the Moment is only images or a video.
+    // Empty when the Moment is only attachments.
     text: text().notNull().default(""),
+    // Read by nothing since a Moment's attachments became one list in
+    // `moment_images` and `moment_videos` (ADR 0040). Every write to the list
+    // still sets it to the list's first video, or null, so the previous
+    // version's code shows that video after a rollback. The next major drops
+    // the column and that write.
     video: text("video", { mode: "json" }).$type<MomentVideo>(),
     // Replaced by every write so a save can refuse an Edit Conflict, as a
     // Post's is (ADR 0031). Writes set it themselves so the image rows
@@ -55,8 +60,10 @@ export const MomentsTable = sqliteTable(
 );
 
 /**
- * A Moment's images, in order. Each is Media, so the Media cannot be deleted
- * while a Moment shows it (`media.data.ts` reads this table).
+ * A Moment's images. Each is Media, so the Media cannot be deleted while a
+ * Moment shows it (`media.data.ts` reads this table). `position` is the
+ * image's place in the Moment's whole list of attachments, a sequence it
+ * shares with `moment_videos` (ADR 0040).
  */
 export const MomentImagesTable = sqliteTable(
   "moment_images",
@@ -73,6 +80,22 @@ export const MomentImagesTable = sqliteTable(
     primaryKey({ columns: [table.momentId, table.position] }),
     index("moment_images_media_idx").on(table.mediaId),
   ],
+);
+
+/**
+ * A Moment's videos, each at its place in the Moment's list of attachments:
+ * `position` shares one sequence with `moment_images` (ADR 0040).
+ */
+export const MomentVideosTable = sqliteTable(
+  "moment_videos",
+  {
+    momentId: integer("moment_id")
+      .notNull()
+      .references(() => MomentsTable.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    video: text("video", { mode: "json" }).$type<MomentVideo>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.momentId, table.position] })],
 );
 
 export type Moment = typeof MomentsTable.$inferSelect;

@@ -29,7 +29,7 @@ import {
   buildSitemapXml,
   buildRssXml,
 } from "@/features/site-documents/service/site-documents.service";
-import { MomentsTable, PostsTable } from "@/lib/db/schema";
+import { MomentsTable, PostsTable, type MomentVideo } from "@/lib/db/schema";
 import { baseLocale, overwriteGetLocale } from "@/paraglide/runtime";
 import { createApiContext } from "@/lib/orpc/create-context";
 import { openAPIHandler } from "@/lib/orpc/openapi-handler";
@@ -332,32 +332,32 @@ describe("Moments", () => {
   const POSTED_AT = new Date("2026-03-04T05:06:07.000Z");
   const EDITED_AT = new Date("2026-03-05T08:09:10.000Z");
 
+  /** Posts a Moment; an attachment that is a string is an image's Media key. */
   async function postMoment(
-    data: {
-      text?: string;
-      video?: NonNullable<
-        Parameters<typeof MomentRepo.insertMoment>[1]["video"]
-      >;
-      images?: Array<string>;
-    },
+    data: { text?: string; attachments?: Array<string | MomentVideo> },
     dates: { postedAt?: Date; updatedAt?: Date } = {},
   ) {
     const { db } = createTestContext();
-    const mediaIds: Array<number> = [];
-    for (const key of data.images ?? []) {
-      const media = await MediaRepo.insertMedia(db, {
-        key,
-        url: `/images/${key}`,
-        fileName: key,
-        mimeType: "image/png",
-        sizeInBytes: 10,
-      });
-      mediaIds.push(media.id);
+    const attachments: Array<MomentRepo.MomentAttachmentWrite> = [];
+    for (const attachment of data.attachments ?? []) {
+      if (typeof attachment !== "string") {
+        attachments.push({ type: "video", video: attachment });
+        continue;
+      }
+      const media =
+        (await MediaRepo.findMediaByKey(db, attachment)) ??
+        (await MediaRepo.insertMedia(db, {
+          key: attachment,
+          url: `/images/${attachment}`,
+          fileName: attachment,
+          mimeType: "image/png",
+          sizeInBytes: 10,
+        }));
+      attachments.push({ type: "image", mediaId: media.id });
     }
     const id = await MomentRepo.insertMoment(db, {
       text: data.text ?? "",
-      video: data.video ?? null,
-      mediaIds,
+      attachments,
     });
     await db
       .update(MomentsTable)
@@ -492,7 +492,7 @@ describe("Moments", () => {
     });
 
     it("title an images-only Moment 图片动态 with its date and write the images as absolute <img>", async () => {
-      await postMoment({ images: ["one.png", "two.png"] });
+      await postMoment({ attachments: ["one.png", "two.png"] });
       const [item] = await jsonItems();
       expect(item?.title).toBe("图片动态 · 2026-03-04");
       expect(item?.content_html).toMatch(
@@ -500,8 +500,35 @@ describe("Moments", () => {
       );
     });
 
+    it("write the attachments in their order and title a Moment without text after its first", async () => {
+      const startsWithImage = await postMoment(
+        { attachments: ["one.png", direct, "two.png", bilibili] },
+        { postedAt: POSTED_AT },
+      );
+      const startsWithVideo = await postMoment(
+        { attachments: [bilibili, "one.png"] },
+        { postedAt: EDITED_AT },
+      );
+      const items = await jsonItems();
+      const itemOf = (id: number) =>
+        items.find((item) => item.url.endsWith(`/${id}`));
+
+      expect(itemOf(startsWithImage)?.title).toBe("图片动态 · 2026-03-04");
+      const html = itemOf(startsWithImage)?.content_html ?? "";
+      const order = [
+        html.indexOf("/images/one.png"),
+        html.indexOf("<video"),
+        html.indexOf("/images/two.png"),
+        html.indexOf("bilibili.com/video/BV1fK4y1s7Qf"),
+      ];
+      expect(order.every((at) => at >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+      expect(itemOf(startsWithVideo)?.title).toBe("视频动态 · 2026-03-05");
+    });
+
     it("title a video-only Moment 视频动态 and write a Direct Video as a video with a link", async () => {
-      await postMoment({ video: direct });
+      await postMoment({ attachments: [direct] });
       const [item] = await jsonItems();
       expect(item?.title).toBe("视频动态 · 2026-03-04");
       expect(item?.content_html).toBe(
@@ -510,7 +537,7 @@ describe("Moments", () => {
     });
 
     it("write the same fallback titles whatever the request locale is", async () => {
-      await postMoment({ images: ["one.png"] });
+      await postMoment({ attachments: ["one.png"] });
       const build = async () => ({
         json: await buildMomentsFeedJson(env, createMockExecutionCtx()),
         rss: await buildMomentsRssXml(env, createMockExecutionCtx()),
@@ -530,7 +557,7 @@ describe("Moments", () => {
     });
 
     it("write a Bilibili video as a link to its page", async () => {
-      await postMoment({ text: "watch", video: bilibili });
+      await postMoment({ text: "watch", attachments: [bilibili] });
       const [item] = await jsonItems();
       expect(item?.content_html).toBe(
         '<p>watch</p><p><a href="https://www.bilibili.com/video/BV1fK4y1s7Qf/?p=2&amp;t=90">A Bilibili video</a></p>',

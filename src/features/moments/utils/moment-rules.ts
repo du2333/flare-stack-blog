@@ -8,8 +8,11 @@ import { isPostSummaryFormat } from "@/features/posts/utils/post-fields";
 /** The most characters a Moment's text holds, counted in code points. */
 export const MOMENT_TEXT_MAX_LENGTH = 1000;
 
-/** The most images a Moment shows. */
-export const MOMENT_IMAGES_MAX = 50;
+/** The most attachments, images and videos together, a Moment holds. */
+export const MOMENT_ATTACHMENTS_MAX = 50;
+
+/** The most videos among a Moment's attachments. */
+export const MOMENT_VIDEOS_MAX = 9;
 
 /** Moments a public list page shows. */
 export const MOMENTS_PER_PAGE = 20;

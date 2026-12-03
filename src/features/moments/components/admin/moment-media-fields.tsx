@@ -15,7 +15,7 @@ import {
   momentImageLayout,
   singleImageBox,
 } from "@/features/moments/utils/moment-images";
-import { MOMENT_IMAGES_MAX } from "@/features/moments/utils/moment-rules";
+import { MOMENT_ATTACHMENTS_MAX } from "@/features/moments/utils/moment-rules";
 import {
   directVideoHost,
   videoProviderName,
@@ -407,7 +407,7 @@ export function MomentImagePopover({
       />
       {full ? (
         <p className="px-1 text-xs fuwari-text-50">
-          {m.moment_admin_images_full({ limit: MOMENT_IMAGES_MAX })}
+          {m.moment_admin_images_full({ limit: MOMENT_ATTACHMENTS_MAX })}
         </p>
       ) : null}
     </FloatingPopover>

@@ -793,7 +793,7 @@ describe("MediaService", () => {
       const postId = await usedOnlyByRevisions(media.key);
       unwrap(
         await MomentService.createMoment(adminContext, {
-          images: [`/images/${media.key}`],
+          attachments: [{ type: "image", url: `/images/${media.key}` }],
         }),
       );
 

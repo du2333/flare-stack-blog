@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { keepUpdatedAt } from "@/features/comments/data/comments.data";
+import { momentStartsWithVideo } from "@/features/moments/data/moments.data";
 import { unpublishedChangesSql } from "@/features/posts/data/helper";
 import {
   CommentsTable,
@@ -183,9 +184,7 @@ export async function listUnrepliedComments(
       postSlug: PostsTable.publicSlug,
       momentId: CommentsTable.momentId,
       momentText: MomentsTable.text,
-      momentHasVideo: sql<number>`${MomentsTable.video} IS NOT NULL`.mapWith(
-        Boolean,
-      ),
+      momentStartsWithVideo,
     })
     .from(CommentsTable)
     .leftJoin(PostsTable, eq(CommentsTable.postId, PostsTable.id))

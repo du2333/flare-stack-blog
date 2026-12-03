@@ -71,8 +71,7 @@ vi.mock("@tanstack/react-query", async () => ({
       {
         id: 1,
         text: "A moment",
-        images: [],
-        video: null,
+        attachments: [],
         postedAt: new Date("2026-01-02T00:00:00Z"),
         updatedAt: new Date("2026-01-02T00:00:00Z"),
         commentCount: 0,
@@ -520,8 +519,7 @@ describe("Theme Recipe", () => {
     const moments = [1, 2, 3].map((id) => ({
       id,
       text: "A moment",
-      images: [],
-      video: null,
+      attachments: [],
       postedAt: new Date("2026-01-02T00:00:00Z"),
       updatedAt: new Date("2026-01-02T00:00:00Z"),
       commentCount: 0,

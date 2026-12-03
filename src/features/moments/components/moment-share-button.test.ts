@@ -26,8 +26,7 @@ function shareMoment(change: Partial<PublicMoment>) {
   const moment: PublicMoment = {
     id: 7,
     text: "",
-    images: [],
-    video: null,
+    attachments: [],
     postedAt: new Date(0),
     updatedAt: new Date(0),
     commentCount: 0,
@@ -52,9 +51,18 @@ it("shares the first 40 characters of the text and the Moment's canonical addres
   });
 });
 
-it("titles a Moment with only images 图片动态", () => {
+const IMAGE = {
+  type: "image",
+  key: "a.png",
+  url: "/images/a.png",
+  width: 1,
+  height: 1,
+} as const;
+const VIDEO = { type: "video", provider: "bilibili" } as const;
+
+it("titles a Moment without text that starts with an image 图片动态", () => {
   shareMoment({
-    images: [{ url: "/a.png", width: 1, height: 1 }] as PublicMoment["images"],
+    attachments: [IMAGE, VIDEO] as PublicMoment["attachments"],
   });
 
   expect(share).toHaveBeenCalledWith({
@@ -63,8 +71,10 @@ it("titles a Moment with only images 图片动态", () => {
   });
 });
 
-it("titles a Moment with only a video 视频动态", () => {
-  shareMoment({ video: { provider: "bilibili" } as PublicMoment["video"] });
+it("titles a Moment without text that starts with a video 视频动态", () => {
+  shareMoment({
+    attachments: [VIDEO, IMAGE] as PublicMoment["attachments"],
+  });
 
   expect(share).toHaveBeenCalledWith({
     title: m.moments_video_only(),

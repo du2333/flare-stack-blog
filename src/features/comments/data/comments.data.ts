@@ -20,6 +20,7 @@ import {
   buildCommentWhereClause,
   targetCondition,
 } from "@/features/comments/data/helper";
+import { momentStartsWithVideo } from "@/features/moments/data/moments.data";
 import type { CommentStatus } from "@/lib/db/schema";
 import { CommentsTable, MomentsTable, PostsTable, user } from "@/lib/db/schema";
 
@@ -291,9 +292,7 @@ export async function getCommentsByUserId(
       comment: CommentsTable,
       postSlug: PostsTable.publicSlug,
       momentText: MomentsTable.text,
-      momentHasVideo: sql<number>`${MomentsTable.video} IS NOT NULL`.mapWith(
-        Boolean,
-      ),
+      momentStartsWithVideo,
     })
     .from(CommentsTable)
     .leftJoin(PostsTable, eq(CommentsTable.postId, PostsTable.id))

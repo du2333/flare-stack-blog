@@ -4,6 +4,11 @@ import { ChevronRight, Image as ImageIcon, Play } from "lucide-react";
 import { MomentTimeText } from "@/features/moments/components/moment-time";
 import { latestMomentsQuery } from "@/features/moments/queries";
 import type { PublicMoment } from "@/features/moments/schema/moments.schema";
+import { momentKindName } from "@/features/moments/utils/moment-attachments";
+import {
+  firstVideoOf,
+  imagesOf,
+} from "@/features/moments/utils/moment-attachments-interim";
 import {
   directVideoOf,
   videoCoverUrl,
@@ -28,11 +33,13 @@ const THUMBNAIL_WIDTH = PUBLIC_IMAGE_WIDTH.thumbnail;
  * The video leads, as it does on the card.
  */
 function Thumbnail({ moment }: { moment: PublicMoment }) {
-  if (moment.video) {
-    const source = videoSourceOf(moment.video);
+  const video = firstVideoOf(moment.attachments);
+  const images = imagesOf(moment.attachments);
+  if (video) {
+    const source = videoSourceOf(video);
     const cover = source
-      ? videoMetaOf(moment.video).cover
-      : directVideoOf(moment.video)?.cover;
+      ? videoMetaOf(video).cover
+      : directVideoOf(video)?.cover;
     const src = source
       ? cover
         ? videoCoverUrl(cover, THUMBNAIL_WIDTH * 2)
@@ -70,7 +77,7 @@ function Thumbnail({ moment }: { moment: PublicMoment }) {
       </div>
     );
   }
-  const [first] = moment.images;
+  const [first] = images;
   if (first) {
     return (
       <div className="relative size-14 shrink-0 overflow-hidden rounded-lg">
@@ -83,13 +90,13 @@ function Thumbnail({ moment }: { moment: PublicMoment }) {
           decoding="async"
           className="size-full object-cover"
         />
-        {moment.images.length > 1 ? (
+        {images.length > 1 ? (
           <span
-            title={m.moments_image_count({ count: moment.images.length })}
+            title={m.moments_image_count({ count: images.length })}
             className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 text-[0.625rem] leading-4 font-medium text-white"
           >
             <ImageIcon size={10} aria-hidden="true" />
-            {moment.images.length}
+            {images.length}
           </span>
         ) : null}
       </div>
@@ -149,10 +156,7 @@ export function LatestMoments() {
                 className="text-xs font-medium fuwari-text-50"
               />
               <p className="line-clamp-2 text-sm wrap-break-word fuwari-text-75">
-                {moment.text ||
-                  (moment.video
-                    ? m.moments_video_only()
-                    : m.moments_image_only())}
+                {moment.text || momentKindName(moment)}
               </p>
             </div>
             <Thumbnail moment={moment} />

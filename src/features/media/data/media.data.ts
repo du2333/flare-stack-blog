@@ -13,6 +13,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { MediaSort } from "@/features/media/media.schema";
+import { momentStartsWithVideo } from "@/features/moments/data/moments.data";
 import { containsText } from "@/lib/db/text-match";
 import {
   MediaTable,
@@ -423,6 +424,7 @@ export async function getMomentsByMediaKey(db: DB, key: string) {
     .selectDistinct({
       id: MomentsTable.id,
       text: MomentsTable.text,
+      startsWithVideo: momentStartsWithVideo,
       postedAt: MomentsTable.postedAt,
     })
     .from(MomentImagesTable)

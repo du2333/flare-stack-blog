@@ -23,6 +23,14 @@ const image = (key: string) => ({
   width: 10,
   height: 20,
 });
+const imageAttachment = (key: string) => ({
+  type: "image" as const,
+  ...image(key),
+});
+const imageInput = (key: string) => ({
+  type: "image" as const,
+  url: `/images/${key}`,
+});
 
 const DIRECT = {
   src: "https://video.example/clip.mp4",
@@ -43,8 +51,7 @@ function moment(change: Partial<PublicMoment>): PublicMoment {
   return {
     id: 1,
     text: "",
-    images: [],
-    video: null,
+    attachments: [],
     postedAt: new Date(0),
     updatedAt: new Date(0),
     commentCount: 0,
@@ -98,14 +105,14 @@ describe("the write that posts a Moment", () => {
     });
     expect(
       createInputOf(draft({ images: [image("b.png"), image("a.png")] })),
-    ).toEqual({ images: ["/images/b.png", "/images/a.png"] });
+    ).toEqual({ attachments: [imageInput("b.png"), imageInput("a.png")] });
     const video = { kind: "direct", video: DIRECT } as const;
+    // The video comes first, then the images.
     expect(
       createInputOf(draft({ text: "all", images: [image("a.png")], video })),
     ).toEqual({
       text: "all",
-      images: ["/images/a.png"],
-      video: videoInputOf(video),
+      attachments: [videoInputOf(video), imageInput("a.png")],
     });
     expect(draftProblem(draft({ images: [image("a.png")], video }))).toBeNull();
   });
@@ -121,12 +128,18 @@ describe("the write that posts a Moment", () => {
       }),
     );
     expect(input).toEqual({
-      video: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5s" },
+      attachments: [
+        {
+          type: "video",
+          url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5s",
+        },
+      ],
     });
   });
 
   it("states a Direct Video with the length read from the file, when there is one", () => {
     expect(videoInputOf({ kind: "direct", video: DIRECT })).toEqual({
+      type: "video",
       src: DIRECT.src,
       poster: DIRECT.cover,
       title: "A clip",
@@ -141,7 +154,10 @@ describe("the write that posts a Moment", () => {
 
 describe("the write that edits a Moment", () => {
   const initial = draftOfMoment(
-    moment({ text: "kept", images: [image("a.png"), image("b.png")] }),
+    moment({
+      text: "kept",
+      attachments: [imageAttachment("a.png"), imageAttachment("b.png")],
+    }),
   );
 
   it("is nothing when nothing changed", () => {
@@ -149,77 +165,85 @@ describe("the write that edits a Moment", () => {
     expect(updateInputOf(initial, { ...initial, text: "kept  " })).toBeNull();
   });
 
-  it("states only the fields that changed", () => {
+  it("states only the fields that changed, the attachments as the whole list", () => {
     expect(updateInputOf(initial, { ...initial, text: "new" })).toEqual({
       text: "new",
     });
     expect(
       updateInputOf(initial, { ...initial, images: [initial.images[1]] }),
-    ).toEqual({ images: ["/images/b.png"] });
+    ).toEqual({ attachments: [imageInput("b.png")] });
     expect(
       updateInputOf(initial, {
         ...initial,
         images: [initial.images[1], initial.images[0]],
       }),
-    ).toEqual({ images: ["/images/b.png", "/images/a.png"] });
+    ).toEqual({ attachments: [imageInput("b.png"), imageInput("a.png")] });
   });
 
-  it("adds or removes images and the video each on its own", () => {
+  it("states the list, the video first, when the images or the video change", () => {
     const video = { kind: "direct", video: DIRECT } as const;
-    // Adding a video states only the video; the images stay.
     expect(updateInputOf(initial, { ...initial, video })).toEqual({
-      video: videoInputOf(video),
+      attachments: [
+        videoInputOf(video),
+        imageInput("a.png"),
+        imageInput("b.png"),
+      ],
     });
 
     const both = draftOfMoment(
       moment({
         text: "kept",
-        images: [image("a.png"), image("b.png")],
-        video: {
-          provider: "direct",
-          videoId: null,
-          page: null,
-          start: null,
-          title: DIRECT.title,
-          cover: DIRECT.cover,
-          duration: DIRECT.duration,
-          src: DIRECT.src,
-          pageUrl: DIRECT.pageUrl,
-        },
+        attachments: [
+          imageAttachment("a.png"),
+          {
+            type: "video",
+            provider: "direct",
+            videoId: null,
+            page: null,
+            start: null,
+            title: DIRECT.title,
+            cover: DIRECT.cover,
+            duration: DIRECT.duration,
+            src: DIRECT.src,
+            pageUrl: DIRECT.pageUrl,
+          },
+          imageAttachment("b.png"),
+        ],
       }),
     );
+    // Read as the images and the first video of the list.
     expect(both.video).toEqual(video);
-    expect(both.images.map((item) => item.key)).toEqual(["a.png", "b.png"]);
-    expect(updateInputOf(both, { ...both })).toBeNull();
+    expect(both.images).toEqual([image("a.png"), image("b.png")]);
+    // Text alone leaves the list as it is on the server.
+    expect(updateInputOf(both, { ...both, text: "new" })).toEqual({
+      text: "new",
+    });
     expect(updateInputOf(both, { ...both, video: null })).toEqual({
-      video: null,
+      attachments: [imageInput("a.png"), imageInput("b.png")],
     });
     expect(updateInputOf(both, { ...both, images: [] })).toEqual({
-      images: [],
+      attachments: [videoInputOf(video)],
     });
-    expect(
-      updateInputOf(both, {
-        ...both,
-        images: [...both.images, image("c.png")],
-      }),
-    ).toEqual({ images: ["/images/a.png", "/images/b.png", "/images/c.png"] });
   });
 
   it("leaves an unchanged video out, so the server keeps what it looked up", () => {
     const withProvider = draftOfMoment(
       moment({
         text: "x",
-        video: {
-          provider: "youtube",
-          videoId: YOUTUBE.videoId,
-          page: null,
-          start: 5,
-          title: "Looked up",
-          cover: null,
-          duration: 212,
-          src: null,
-          pageUrl: null,
-        },
+        attachments: [
+          {
+            type: "video",
+            provider: "youtube",
+            videoId: YOUTUBE.videoId,
+            page: null,
+            start: 5,
+            title: "Looked up",
+            cover: null,
+            duration: 212,
+            src: null,
+            pageUrl: null,
+          },
+        ],
       }),
     );
     expect(withProvider.video).toMatchObject({
@@ -235,17 +259,20 @@ describe("the write that edits a Moment", () => {
   it("states a Direct Video whose fields changed", () => {
     const before = draftOfMoment(
       moment({
-        video: {
-          provider: "direct",
-          videoId: null,
-          page: null,
-          start: null,
-          title: null,
-          cover: null,
-          duration: null,
-          src: DIRECT.src,
-          pageUrl: null,
-        },
+        attachments: [
+          {
+            type: "video",
+            provider: "direct",
+            videoId: null,
+            page: null,
+            start: null,
+            title: null,
+            cover: null,
+            duration: null,
+            src: DIRECT.src,
+            pageUrl: null,
+          },
+        ],
       }),
     );
     const after = {
@@ -256,7 +283,7 @@ describe("the write that edits a Moment", () => {
       },
     } as const;
     expect(updateInputOf(before, after)).toEqual({
-      video: videoInputOf(after.video),
+      attachments: [videoInputOf(after.video)],
     });
   });
 });
