@@ -64,7 +64,7 @@ Pinning a Post takes effect at once, without publishing. Never run site-wide ope
 
 ## Moments
 
-A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links) up to 50 images and one video, in any combination but never nothing. The document gives the exact fields and how a video is stated.
+A Moment is a short public entry with no title, draft or history: every post or save is public at once, and there is no unpublish, only delete. It holds text of at most 1000 characters (web addresses become links), up to 50 images and one video, in any combination but never nothing. The document gives the exact fields and how a video is stated.
 
 - **Images are Media first.** Upload each file as Media, then write the paths the uploads answer, in display order. A path no Media has answers 400.
 - **Confirm before posting.** The text and images go live as sent: confirm them with the human unless they gave them or delegated the wording. Delete only when asked.
