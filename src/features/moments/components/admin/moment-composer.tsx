@@ -22,7 +22,7 @@ import { useMomentRefresh } from "./use-moment-refresh";
  */
 export function MomentComposer({ onPosted }: { onPosted?: () => void }) {
   const refresh = useMomentRefresh();
-  // A new key is a new form: text, images and video start over.
+  // A new key is a new form: text and attachments start over.
   const [formKey, setFormKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Read where the box mounts, which is in the browser: only the Admin's
