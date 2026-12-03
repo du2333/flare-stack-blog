@@ -1,11 +1,7 @@
 import { ImagePlus, Video } from "lucide-react";
-import type {
-  ClipboardEvent,
-  DragEvent,
-  KeyboardEvent,
-  ReactNode,
-} from "react";
+import type { ClipboardEvent, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useExternalFileDrop } from "@/hooks/use-external-file-drop";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -102,11 +98,6 @@ function revokePreview(preview: string | null) {
   }
 }
 
-/** Whether a drag is carrying files from outside the page. */
-function carriesFiles(event: DragEvent) {
-  return Array.from(event.dataTransfer.types).includes("Files");
-}
-
 /**
  * The box that writes a Moment, for a new one and for editing one: the
  * Admin's avatar, then text that grows as it is typed, one strip of the
@@ -180,7 +171,6 @@ export function MomentForm({
   const panelRef = useRef(panel);
   panelRef.current = panel;
   const [expanded, setExpanded] = useState(false);
-  const [fileDrags, setFileDrags] = useState(0);
   const [imagesAnchor, setImagesAnchor] = useState<HTMLElement | null>(null);
   const [videoAnchor, setVideoAnchor] = useState<HTMLElement | null>(null);
   // The video panel changes this tile's video, anchored to it, when set.
@@ -323,6 +313,11 @@ export function MomentForm({
     void uploadImages(files);
   };
 
+  const { dropping, handlers: dropHandlers } = useExternalFileDrop(
+    attachFiles,
+    { dropEffect: idle ? "copy" : "none" },
+  );
+
   const pickImage = (asset: MediaAsset) => addImages([momentImageOf(asset)]);
 
   const closeVideoPanel = () => {
@@ -397,7 +392,6 @@ export function MomentForm({
   const listLocked = attachmentsLocked(initial, draft);
   const canSubmit =
     problem === null && changed && !locked && !listLocked && !uploading && idle;
-  const dropping = fileDrags > 0;
 
   const submit = () => {
     if (canSubmit) onSubmit(draft);
@@ -467,24 +461,7 @@ export function MomentForm({
         if (next instanceof Node && rootRef.current?.contains(next)) return;
         collapseIfIdle();
       }}
-      onDragEnter={(event) => {
-        if (carriesFiles(event)) setFileDrags((count) => count + 1);
-      }}
-      onDragOver={(event) => {
-        if (!carriesFiles(event)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = idle ? "copy" : "none";
-      }}
-      onDragLeave={(event) => {
-        if (carriesFiles(event))
-          setFileDrags((count) => Math.max(count - 1, 0));
-      }}
-      onDrop={(event) => {
-        if (!carriesFiles(event)) return;
-        event.preventDefault();
-        setFileDrags(0);
-        attachFiles(Array.from(event.dataTransfer.files));
-      }}
+      {...dropHandlers}
     >
       <MomentAvatar />
       <form
