@@ -99,6 +99,7 @@ const api = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   uploadFiles: vi.fn(),
+  videoMeta: vi.fn(),
 }));
 vi.mock("@/lib/orpc", () => ({
   orpcClient: {
@@ -110,7 +111,7 @@ vi.mock("@/lib/orpc", () => ({
         remove: api.remove,
       },
     },
-    posts: { admin: { directVideo: vi.fn() } },
+    posts: { admin: { directVideo: vi.fn(), videoMeta: api.videoMeta } },
   },
 }));
 
@@ -177,14 +178,24 @@ vi.mock(
         onApply,
         onApplyDirect,
         applyLabel,
+        link,
+        direct,
       }: {
         onApply: (source: unknown) => void;
         onApplyDirect: (video: unknown) => void;
         applyLabel?: string;
+        link: string;
+        direct?: { title: string | null } | null;
       }) =>
         h(
           "div",
           null,
+          // What the panel starts from: the video being changed, if any.
+          h(
+            "p",
+            { "data-testid": "panel-start" },
+            `${link}|${direct?.title ?? ""}`,
+          ),
           h(
             "button",
             {
@@ -927,6 +938,205 @@ it("turns both buttons off at fifty attachments and says why", () => {
   ).toBe(true);
 });
 
+const CLIP_TILE = "video-https://video.example/clip.mp4";
+const clipDraft = {
+  type: "video" as const,
+  video: {
+    kind: "direct" as const,
+    video: {
+      src: "https://video.example/clip.mp4",
+      pageUrl: null,
+      title: "A clip",
+      cover: null,
+      duration: 95,
+    },
+  },
+};
+
+it("changes a video in its place from its tile, by a click or by its edit button", async () => {
+  api.create.mockResolvedValue(stored());
+  saveStoredDraft({
+    text: "",
+    attachments: [
+      { type: "image", image: media("a.png") },
+      clipDraft,
+      { type: "image", image: media("c.png") },
+    ],
+  });
+  renderWithClient(createElement(MomentComposer));
+  expect(order()).toEqual(["image-a.png", CLIP_TILE, "image-c.png"]);
+
+  // A click on the tile opens the panel filled with that video.
+  fireEvent.click(tiles()[1]);
+  expect(screen.getByTestId("panel-start").textContent).toBe(
+    "https://video.example/clip.mp4|A clip",
+  );
+  fireEvent.click(screen.getByText("apply other"));
+  expect(order()).toEqual([
+    "image-a.png",
+    "video-https://video.example/other.mp4",
+    "image-c.png",
+  ]);
+  expect(screen.queryByTestId("panel-start")).toBeNull();
+  expect(screen.getByText("Another clip")).toBeTruthy();
+
+  // The button on the tile is the way in by keyboard, and names its tile.
+  fireEvent.click(
+    button(
+      m.moment_admin_attachment_edit({ name: videoName(2, "Another clip") }),
+    ),
+  );
+  expect(screen.getByTestId("panel-start").textContent).toBe(
+    "https://video.example/other.mp4|Another clip",
+  );
+  fireEvent.click(
+    screen.getByText(`apply link (${m.moment_admin_video_update()})`),
+  );
+  expect(order()[1]).toMatch(/^video-bilibili-BV1xx411c7mD/);
+  expect(tiles()).toHaveLength(3);
+
+  fireEvent.click(postButton());
+  await waitFor(() => expect(api.create).toHaveBeenCalled());
+  expect(api.create).toHaveBeenCalledWith({
+    attachments: [
+      { type: "image", url: "/images/a.png" },
+      { type: "video", url: "https://www.bilibili.com/video/BV1xx411c7mD/" },
+      { type: "image", url: "/images/c.png" },
+    ],
+  });
+});
+
+it("changes a video with the tile's button also at nine videos, and not by the buttons on it", () => {
+  saveStoredDraft({
+    text: "",
+    attachments: Array.from({ length: 9 }, () => clipDraft),
+  });
+  renderWithClient(createElement(MomentComposer));
+  expect(
+    button(
+      off(m.moment_admin_add_video(), m.moment_admin_videos_full({ limit: 9 })),
+    ).hasAttribute("disabled"),
+  ).toBe(true);
+
+  // Moving or removing a tile is not a click on the tile.
+  fireEvent.click(laterButton(videoName(1)));
+  fireEvent.click(removeButton(videoName(9)));
+  expect(screen.queryByTestId("panel-start")).toBeNull();
+
+  fireEvent.click(
+    button(m.moment_admin_attachment_edit({ name: videoName(1) })),
+  );
+  expect(screen.getByTestId("panel-start")).toBeTruthy();
+});
+
+it("shows a new link's title and cover once looked up, and writes only its address", async () => {
+  api.create.mockResolvedValue(stored());
+  api.videoMeta.mockResolvedValue({
+    title: "Looked up title",
+    cover: "https://i0.hdslb.com/bfs/cover.jpg",
+    duration: 61,
+  });
+  renderWithClient(createElement(MomentComposer));
+
+  fireEvent.click(addVideo());
+  fireEvent.click(
+    screen.getByText(`apply link (${m.moment_admin_video_add()})`),
+  );
+  expect(api.videoMeta).toHaveBeenCalledWith({
+    provider: "bilibili",
+    videoId: "BV1xx411c7mD",
+    page: null,
+  });
+  expect(await screen.findByText("Looked up title")).toBeTruthy();
+  expect(loadStoredDraft()?.attachments[0]).toMatchObject({
+    video: { meta: { title: "Looked up title" } },
+  });
+
+  fireEvent.click(postButton());
+  await waitFor(() => expect(api.create).toHaveBeenCalled());
+  expect(api.create).toHaveBeenCalledWith({
+    attachments: [
+      { type: "video", url: "https://www.bilibili.com/video/BV1xx411c7mD/" },
+    ],
+  });
+});
+
+it("leaves the tile as it is when the lookup fails or finds nothing", async () => {
+  api.videoMeta.mockRejectedValueOnce(new Error("unreachable"));
+  renderWithClient(createElement(MomentComposer));
+
+  fireEvent.click(addVideo());
+  fireEvent.click(
+    screen.getByText(`apply link (${m.moment_admin_video_add()})`),
+  );
+  await waitFor(() => expect(api.videoMeta).toHaveBeenCalledTimes(1));
+  expect(screen.getByText(/BV1xx411c7mD/)).toBeTruthy();
+  expect(toast.error).not.toHaveBeenCalled();
+
+  api.videoMeta.mockResolvedValueOnce(null);
+  fireEvent.click(addVideo());
+  fireEvent.click(
+    screen.getByText(`apply link (${m.moment_admin_video_add()})`),
+  );
+  await waitFor(() => expect(api.videoMeta).toHaveBeenCalledTimes(2));
+  expect(screen.getAllByText(/BV1xx411c7mD/)).toHaveLength(2);
+});
+
+it("counts room over the files that will upload, so refused files take no place", async () => {
+  saveStoredDraft({
+    text: "",
+    attachments: Array.from({ length: 49 }, (_, i) => ({
+      type: "image" as const,
+      image: media(`${i}.png`),
+    })),
+  });
+  // As the upload does: only accepted images within the size limit are sent.
+  api.uploadFiles.mockImplementation(
+    async (
+      files: Array<File>,
+      options?: {
+        onFileState?: (file: File, state: string, media?: unknown) => void;
+      },
+    ) => {
+      const sent = files.filter(
+        (file) => file.type === "image/png" && file.size <= 10 * 1024 * 1024,
+      );
+      for (const file of sent) options?.onFileState?.(file, "queued");
+      for (const file of sent) {
+        options?.onFileState?.(file, "uploading");
+        options?.onFileState?.(file, "done", media("x1.png"));
+      }
+      return [];
+    },
+  );
+  renderWithClient(createElement(MomentComposer));
+  const box = screen.getByRole("region", {
+    name: m.moment_admin_composer_label(),
+  });
+  const text = new File(["x"], "notes.txt", { type: "text/plain" });
+  const huge = new File(["x"], "huge.png", { type: "image/png" });
+  Object.defineProperty(huge, "size", { value: 11 * 1024 * 1024 });
+  const first = new File(["a"], "a.png", { type: "image/png" });
+  const second = new File(["b"], "b.png", { type: "image/png" });
+
+  // One place is left. The refused files come first, and must not take it.
+  fireEvent.drop(box, {
+    dataTransfer: { types: ["Files"], files: [text, huge, first, second] },
+  });
+
+  await waitFor(() => expect(tiles()).toHaveLength(50));
+  // The valid files that fit go up, with the refused ones for the upload to
+  // report; the one valid file that did not fit is the only one left out.
+  expect(api.uploadFiles).toHaveBeenCalledWith(
+    [first, text, huge],
+    expect.anything(),
+  );
+  expect(toast.warning).toHaveBeenCalledWith(
+    m.moment_admin_attachments_truncated({ limit: 50, left: 1 }),
+  );
+  expect(order().at(-1)).toBe("image-x1.png");
+});
+
 it("posts a link video by its address and a Direct Video with the length read from the file", async () => {
   api.create.mockResolvedValue(stored());
   renderWithClient(createElement(MomentComposer));
@@ -1188,6 +1398,62 @@ it("is back to nothing to save when a move is moved back", async () => {
   fireEvent.click(earlierButton(imageName(2)));
   expect(order()[0]).toBe("image-a.png");
   expect(button(m.moment_admin_save()).hasAttribute("disabled")).toBe(true);
+});
+
+it("keeps a video it cannot read as a tile, and refuses to save a changed list while it is there", async () => {
+  // An address that is not https cannot be stated in a write.
+  const odd = { ...BOTH_VIDEO, src: "http://insecure.example/a.mp4" };
+  const moment = stored({
+    attachments: [imageOf("a.png"), odd, imageOf("b.png")],
+  });
+  api.get.mockResolvedValue(moment);
+  api.update.mockResolvedValue(moment);
+  renderEditor(moment);
+  await waitFor(() => expect(textbox().readOnly).toBe(false));
+
+  // It is there, named, and cannot be changed, only removed.
+  const unreadable = m.moment_admin_attachment_video_unreadable();
+  expect(order()).toEqual(["image-a.png", "video-unreadable", "image-b.png"]);
+  expect(screen.getByText(unreadable)).toBeTruthy();
+  expect(
+    screen.queryByRole("button", {
+      name: m.moment_admin_attachment_edit({ name: videoName(2, unreadable) }),
+    }),
+  ).toBeNull();
+
+  // A change to the list is refused with the reason.
+  fireEvent.click(removeButton(imageName(1)));
+  expect(screen.getByText(m.moment_admin_attachments_locked())).toBeTruthy();
+  expect(button(m.moment_admin_save()).hasAttribute("disabled")).toBe(true);
+
+  // Removing the video on purpose lifts it, and the list is written without it.
+  fireEvent.click(removeButton(videoName(1, unreadable)));
+  expect(screen.queryByText(m.moment_admin_attachments_locked())).toBeNull();
+  fireEvent.click(button(m.moment_admin_save()));
+  await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+  expect(api.update).toHaveBeenLastCalledWith({
+    id: 7,
+    data: { attachments: [{ type: "image", url: "/images/b.png" }] },
+    saveToken: "token-1",
+  });
+});
+
+it("saves the text alone of a Moment that holds a video it cannot read, without touching the list", async () => {
+  const odd = { ...BOTH_VIDEO, src: "http://insecure.example/a.mp4" };
+  const moment = stored({ attachments: [imageOf("a.png"), odd] });
+  api.get.mockResolvedValue(moment);
+  api.update.mockResolvedValue(moment);
+  renderEditor(moment);
+  await waitFor(() => expect(textbox().readOnly).toBe(false));
+
+  type("only the words");
+  fireEvent.click(button(m.moment_admin_save()));
+  await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+  expect(api.update).toHaveBeenCalledWith({
+    id: 7,
+    data: { text: "only the words" },
+    saveToken: "token-1",
+  });
 });
 
 it("gives the card back on Cancel without saving and keeps no draft", async () => {

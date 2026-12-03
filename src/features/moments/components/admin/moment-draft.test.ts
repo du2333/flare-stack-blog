@@ -14,6 +14,7 @@ import {
   addLimitOf,
   appendImages,
   appendVideo,
+  attachmentsLocked,
   createInputOf,
   draftOfMoment,
   draftProblem,
@@ -25,11 +26,13 @@ import {
   momentErrorMessage,
   moveAttachment,
   removeAttachment,
+  replaceVideo,
   settledOf,
   settleUpload,
   tileKeys,
   updateInputOf,
   videoInputOf,
+  withVideoMeta,
 } from "./moment-draft";
 import { m } from "@/paraglide/messages";
 
@@ -654,5 +657,180 @@ describe("an upload in the list", () => {
     ]);
     // An upload that is no longer there changes nothing.
     expect(settleUpload(items, 9, image("z.png")).items).toEqual(items);
+  });
+});
+
+describe("changing a video in place", () => {
+  it("replaces the video at its place and nothing else", () => {
+    const items: Array<StripItem> = [
+      imageItem("a.png"),
+      directItem("https://v/1"),
+      imageItem("b.png"),
+      directItem("https://v/2"),
+    ];
+    const other: DraftVideo = {
+      kind: "direct",
+      video: { ...DIRECT, src: "https://v/new", title: "New title" },
+    };
+    const next = replaceVideo(items, 1, other);
+    expect(next?.map((item) => item.type)).toEqual([
+      "image",
+      "video",
+      "image",
+      "video",
+    ]);
+    expect(next?.[1]).toEqual({ type: "video", video: other });
+    expect(next?.[3]).toEqual(items[3]);
+    // Not an image, not a place that is not there.
+    expect(replaceVideo(items, 0, other)).toBeNull();
+    expect(replaceVideo(items, 9, other)).toBeNull();
+  });
+
+  it("states the changed video in the same place when the list is saved", () => {
+    const initial = draftOfMoment(
+      moment({
+        text: "x",
+        attachments: [
+          imageAttachment("a.png"),
+          storedDirect("https://v/1"),
+          imageAttachment("b.png"),
+        ],
+      }),
+    );
+    const edited = {
+      ...initial,
+      attachments: replaceVideo(initial.attachments, 1, {
+        kind: "direct",
+        video: {
+          ...DIRECT,
+          src: "https://v/1",
+          title: "Retitled",
+          cover: null,
+        },
+      })!,
+    } as MomentDraft;
+    expect(updateInputOf(initial, edited)?.attachments).toEqual([
+      imageInput("a.png"),
+      expect.objectContaining({ src: "https://v/1", title: "Retitled" }),
+      imageInput("b.png"),
+    ]);
+  });
+});
+
+describe("a video's title and cover looked up for display", () => {
+  const source = {
+    provider: "bilibili",
+    videoId: "BV1xx411c7mD",
+    page: null,
+    start: null,
+  } as const;
+  const empty: DraftVideo = {
+    kind: "provider",
+    source,
+    meta: { title: null, cover: null, duration: null },
+  };
+  const found = {
+    title: "Found",
+    cover: "https://i0.hdslb.com/c.jpg",
+    duration: 60,
+  };
+
+  it("goes to the first such video that has none, and to no other", () => {
+    const items: Array<StripItem> = [
+      { type: "video", video: empty },
+      imageItem("a.png"),
+      { type: "video", video: empty },
+    ];
+    const next = withVideoMeta(items, source, found);
+    expect(next?.[0]).toMatchObject({ video: { meta: found } });
+    expect(next?.[2]).toEqual(items[2]);
+    // The video was removed or changed while the lookup ran.
+    expect(withVideoMeta([imageItem("a.png")], source, found)).toBeNull();
+    expect(
+      withVideoMeta(next?.slice(0, 1) ?? [], source, {
+        ...found,
+        title: "Later",
+      }),
+    ).toBeNull();
+  });
+
+  it("changes nothing that is written", () => {
+    const withMeta = draft({
+      attachments: [{ type: "video", video: { ...empty, meta: found } }],
+    });
+    expect(createInputOf(withMeta)).toEqual(
+      createInputOf(draft({ attachments: [{ type: "video", video: empty }] })),
+    );
+    expect(createInputOf(withMeta)).toEqual({
+      attachments: [
+        { type: "video", url: "https://www.bilibili.com/video/BV1xx411c7mD/" },
+      ],
+    });
+  });
+});
+
+describe("a video this client cannot read", () => {
+  // An address that is not https: no write can state it.
+  const unreadable = { ...storedDirect("http://insecure.example/a.mp4") };
+  const list = moment({
+    text: "kept",
+    attachments: [
+      imageAttachment("a.png"),
+      unreadable,
+      imageAttachment("b.png"),
+    ],
+  });
+
+  it("stays in the draft, in its place, and is never dropped", () => {
+    const loaded = draftOfMoment(list);
+    expect(loaded.attachments.map((item) => item.type)).toEqual([
+      "image",
+      "video",
+      "image",
+    ]);
+    expect(loaded.attachments[1]).toEqual({
+      type: "video",
+      video: { kind: "unreadable" },
+    });
+    // It counts as a video, as the server counts it.
+    expect(addLimitOf(loaded.attachments, "video")).toBeNull();
+  });
+
+  it("is not stated, so a save never writes a list without it", () => {
+    const loaded = draftOfMoment(list);
+    // Text alone is saved; the list is left out.
+    expect(updateInputOf(loaded, { ...loaded, text: "new" })).toEqual({
+      text: "new",
+    });
+    expect(attachmentsLocked(loaded, { ...loaded, text: "new" })).toBe(false);
+
+    // Any change to the list is refused while the video is there.
+    const without = {
+      ...loaded,
+      attachments: removeAttachment(loaded.attachments, 0),
+    };
+    expect(updateInputOf(loaded, without)).toBeNull();
+    expect(attachmentsLocked(loaded, without)).toBe(true);
+    const moved = {
+      ...loaded,
+      attachments: moveAttachment(loaded.attachments, 0, 2),
+    };
+    expect(updateInputOf(loaded, moved)).toBeNull();
+    expect(attachmentsLocked(loaded, moved)).toBe(true);
+    expect(updateInputOf(loaded, { ...without, text: "new" })).toEqual({
+      text: "new",
+    });
+  });
+
+  it("can be removed on purpose, which states the list without it", () => {
+    const loaded = draftOfMoment(list);
+    const removed = {
+      ...loaded,
+      attachments: removeAttachment(loaded.attachments, 1),
+    };
+    expect(attachmentsLocked(loaded, removed)).toBe(false);
+    expect(updateInputOf(loaded, removed)).toEqual({
+      attachments: [imageInput("a.png"), imageInput("b.png")],
+    });
   });
 });

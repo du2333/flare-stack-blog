@@ -27,11 +27,19 @@ import {
 } from "@/features/posts/utils/video-source";
 import { m } from "@/paraglide/messages";
 
-/** The video of a Moment being written. */
-export type DraftVideo =
+/** A video the Admin can state in a write: from a link or a file address. */
+export type ReadableDraftVideo =
   /** Bilibili or YouTube; the server looks up the rest when it is saved. */
   | { kind: "provider"; source: VideoSource; meta: VideoMeta }
   | { kind: "direct"; video: DirectVideo };
+
+/**
+ * The video of a Moment being written. A Moment read from the server can hold
+ * a video this client cannot read; it stays in the list so no attachment is
+ * lost, cannot be edited, and cannot be written back, so a save that changes
+ * the list is refused while it is there (see `attachmentsLocked`).
+ */
+export type DraftVideo = ReadableDraftVideo | { kind: "unreadable" };
 
 /** One attachment of a Moment being written: an image or a video. */
 export type DraftAttachment =
@@ -131,10 +139,51 @@ export function appendImages(
 /** `video` appended to `items`, or null when the list takes no more videos. */
 export function appendVideo(
   items: ReadonlyArray<StripItem>,
-  video: DraftVideo,
+  video: ReadableDraftVideo,
 ) {
   if (addLimitOf(items, "video") !== null) return null;
   return [...items, { type: "video", video } satisfies StripItem];
+}
+
+/**
+ * `items` with the video at `index` replaced by `video`, in the same place;
+ * null when that place holds no video that can be changed.
+ */
+export function replaceVideo(
+  items: ReadonlyArray<StripItem>,
+  index: number,
+  video: ReadableDraftVideo,
+) {
+  const item = items[index];
+  if (item?.type !== "video" || item.video.kind === "unreadable") return null;
+  const next = [...items];
+  next[index] = { type: "video", video };
+  return next;
+}
+
+/**
+ * `items` with `meta` on the first video of `source` that has none yet, or
+ * null when there is no such video (it was changed or removed meanwhile).
+ */
+export function withVideoMeta(
+  items: ReadonlyArray<StripItem>,
+  source: VideoSource,
+  meta: VideoMeta,
+) {
+  const index = items.findIndex(
+    (item) =>
+      item.type === "video" &&
+      item.video.kind === "provider" &&
+      item.video.source.provider === source.provider &&
+      item.video.source.videoId === source.videoId &&
+      item.video.source.page === source.page &&
+      item.video.meta.title === null &&
+      item.video.meta.cover === null,
+  );
+  if (index < 0) return null;
+  const next = [...items];
+  next[index] = { type: "video", video: { kind: "provider", source, meta } };
+  return next;
 }
 
 /**
@@ -205,6 +254,8 @@ export function tileKeys(items: ReadonlyArray<StripItem>) {
     let key: string;
     if (item.type === "image") {
       key = `image-${item.image.key}`;
+    } else if (item.video.kind === "unreadable") {
+      key = "video-unreadable";
     } else if (item.video.kind === "provider") {
       const { provider, videoId, page, start } = item.video.source;
       key = `video-${provider}-${videoId}-${page ?? ""}-${start ?? ""}`;
@@ -238,6 +289,9 @@ export function draftOfMoment(moment: PublicMoment): MomentDraft {
         type: "video",
         video: { kind: "direct", video: direct },
       });
+    } else {
+      // Never dropped: the next save would delete what it cannot show.
+      attachments.push({ type: "video", video: { kind: "unreadable" } });
     }
   }
   return { text: moment.text, attachments };
@@ -301,7 +355,7 @@ export function draftProblemMessage(
 }
 
 /** `video` as a write names it. */
-export function videoInputOf(video: DraftVideo): MomentVideoInput {
+export function videoInputOf(video: ReadableDraftVideo): MomentVideoInput {
   if (video.kind === "provider") {
     return { type: "video", url: videoPageUrl(video.source) };
   }
@@ -316,24 +370,52 @@ export function videoInputOf(video: DraftVideo): MomentVideoInput {
   };
 }
 
-/** `attachment` as a write names it. */
+/** `attachment` as a write names it, or null for a video that cannot be stated. */
 export function attachmentInputOf(
   attachment: DraftAttachment,
-): MomentAttachmentInput {
-  return attachment.type === "image"
-    ? { type: "image", url: `/images/${attachment.image.key}` }
+): MomentAttachmentInput | null {
+  if (attachment.type === "image") {
+    return { type: "image", url: `/images/${attachment.image.key}` };
+  }
+  return attachment.video.kind === "unreadable"
+    ? null
     : videoInputOf(attachment.video);
 }
 
-/** The attachments a draft states, in its order. */
+/**
+ * The attachments a draft states, in its order; null when one of them cannot
+ * be stated, so the list cannot be written as a whole.
+ */
 function attachmentsOf(draft: MomentDraft) {
-  return draft.attachments.map(attachmentInputOf);
+  const inputs: Array<MomentAttachmentInput> = [];
+  for (const attachment of draft.attachments) {
+    const input = attachmentInputOf(attachment);
+    if (!input) return null;
+    inputs.push(input);
+  }
+  return inputs;
+}
+
+/**
+ * Whether the list was changed while it holds a video that cannot be read.
+ * Such a list cannot be written, so the change is refused with a reason; the
+ * text alone can still be saved, and removing the video lifts the refusal.
+ */
+export function attachmentsLocked(initial: MomentDraft, draft: MomentDraft) {
+  return (
+    draft.attachments.some(
+      (attachment) =>
+        attachment.type === "video" && attachment.video.kind === "unreadable",
+    ) &&
+    JSON.stringify(draft.attachments) !== JSON.stringify(initial.attachments)
+  );
 }
 
 /** The write that posts a new Moment. */
 export function createInputOf(draft: MomentDraft): CreateMomentInput {
   const text = trimmedText(draft);
-  const attachments = attachmentsOf(draft);
+  // A new draft never holds a video it cannot state.
+  const attachments = attachmentsOf(draft) ?? [];
   return {
     ...(text === "" ? {} : { text }),
     ...(attachments.length > 0 ? { attachments } : {}),
@@ -355,8 +437,12 @@ export function updateInputOf(
   const text = trimmedText(draft);
   if (text !== initial.text.trim()) data.text = text;
 
+  // Never stated while a video among them cannot be: the server would lose it.
   const attachments = attachmentsOf(draft);
-  if (JSON.stringify(attachments) !== JSON.stringify(attachmentsOf(initial))) {
+  if (
+    attachments &&
+    JSON.stringify(attachments) !== JSON.stringify(attachmentsOf(initial))
+  ) {
     data.attachments = attachments;
   }
 

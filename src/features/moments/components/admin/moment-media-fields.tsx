@@ -1,4 +1,11 @@
-import { ChevronLeft, ChevronRight, Clock, Play, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Pencil,
+  Play,
+  X,
+} from "lucide-react";
 import type { DragEvent } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { FloatingPopover } from "@/components/ui/floating-popover";
@@ -20,12 +27,18 @@ import type {
 } from "@/features/posts/utils/video-source";
 import {
   videoCoverUrl,
+  videoPageUrl,
   videoThumbnailUrl,
 } from "@/features/posts/utils/video-source";
 import { orpcClient } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
-import type { DraftAttachment, DraftVideo, StripItem } from "./moment-draft";
+import type {
+  DraftAttachment,
+  DraftVideo,
+  ReadableDraftVideo,
+  StripItem,
+} from "./moment-draft";
 import { tileKeys } from "./moment-draft";
 
 /** A Media item, library or just uploaded, as an image of a Moment. */
@@ -64,6 +77,12 @@ function addressTail(address: string) {
  * address (the provider and the video, or the file).
  */
 function videoTileOf(video: DraftVideo) {
+  if (video.kind === "unreadable") {
+    return {
+      thumbnail: null,
+      title: m.moment_admin_attachment_video_unreadable(),
+    };
+  }
   if (video.kind === "provider") {
     const { source, meta } = video;
     return {
@@ -97,7 +116,9 @@ function itemName(item: DraftAttachment, index: number) {
  * still, a play mark and its title or address; a file still uploading holds
  * its place with its own state. A tile is dragged to where it should be, or
  * moved a place at a time with the buttons on it, past tiles of the other
- * kind too, and each tile has its own remove button.
+ * kind too, and each tile has its own remove button. A video tile that can
+ * be read also opens the video panel, filled with it: by a click on the tile
+ * or by the edit button on it.
  */
 export function MomentAttachmentStrip({
   items,
@@ -105,6 +126,7 @@ export function MomentAttachmentStrip({
   disabled,
   onRemove,
   onMove,
+  onEditVideo,
 }: {
   items: ReadonlyArray<StripItem>;
   /** The state of each upload still under way, by the id its place has. */
@@ -112,6 +134,8 @@ export function MomentAttachmentStrip({
   disabled: boolean;
   onRemove: (index: number) => void;
   onMove: (from: number, to: number) => void;
+  /** Asks to change the video at `index`; `tile` is where to anchor the panel. */
+  onEditVideo: (index: number, tile: HTMLElement) => void;
 }) {
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -172,11 +196,22 @@ export function MomentAttachmentStrip({
           const name = item.type === "pending" ? "" : itemName(item, index);
           const movable = item.type !== "pending" && !disabled;
           const video = item.type === "video" ? videoTileOf(item.video) : null;
+          const editable =
+            item.type === "video" &&
+            item.video.kind !== "unreadable" &&
+            !disabled;
           return (
             <li
               key={key}
               data-tile={key}
               draggable={movable}
+              // The edit button is the keyboard's way in; a click anywhere
+              // else on the tile does the same.
+              onClick={(event) => {
+                if (!editable) return;
+                if ((event.target as Element).closest("button")) return;
+                onEditVideo(index, event.currentTarget);
+              }}
               onDragStart={(event) => {
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData(MOMENT_TILE_DRAG_TYPE, key);
@@ -231,6 +266,22 @@ export function MomentAttachmentStrip({
                   >
                     <X size={14} />
                   </IconButton>
+                  {editable ? (
+                    <IconButton
+                      size="sm"
+                      label={m.moment_admin_attachment_edit({ name })}
+                      onClick={(event) => {
+                        const tile = event.currentTarget.closest("li");
+                        if (tile) onEditVideo(index, tile);
+                      }}
+                      className={cn(
+                        "pointer-coarse:opacity-100 absolute top-1 left-1 opacity-0 transition-opacity focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
+                        TILE_BUTTON_CLASS,
+                      )}
+                    >
+                      <Pencil size={13} />
+                    </IconButton>
+                  ) : null}
                   {items.length > 1 && !disabled ? (
                     <div className="pointer-coarse:opacity-100 absolute inset-x-1 top-1/2 flex -translate-y-1/2 justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                       <IconButton
@@ -285,14 +336,13 @@ function VideoTile({ cover, title }: { cover: string | null; title: string }) {
       ) : (
         <span className="absolute inset-0 bg-linear-to-br from-(--theme-accent)/40 via-neutral-800 to-neutral-900" />
       )}
-      <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-white">
-        <span className="flex size-7 items-center justify-center rounded-full bg-black/55 backdrop-blur-sm">
-          <Play size={12} fill="currentColor" strokeWidth={0} />
-        </span>
+      {/* The play mark sits in the corner, clear of the buttons mid-tile. */}
+      <span className="pointer-events-none absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+        <Play size={9} fill="currentColor" strokeWidth={0} />
       </span>
       <span
         title={title}
-        className="pointer-events-none absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/75 to-transparent px-1.5 pt-4 pb-1 text-[11px] leading-tight break-all text-white"
+        className="pointer-events-none absolute inset-x-0 bottom-0 line-clamp-2 bg-linear-to-t from-black/75 to-transparent pt-4 pr-7 pb-1 pl-1.5 text-[11px] leading-tight break-all text-white"
       >
         {title}
       </span>
@@ -408,22 +458,34 @@ const resolveDirectVideo: ResolveDirectVideo = (url) =>
 /**
  * The post editor's video panel, outside the editor and in a popover: a
  * Bilibili or YouTube link, or a Direct Video looked up on the server, whose
- * length the panel reads from the file. What it applies is appended.
+ * length the panel reads from the file. Empty, it adds a video; filled with
+ * `video`, it changes that one, a Direct Video's title and poster included.
  */
 export function MomentVideoPopover({
   open,
   anchor,
+  video,
   onApply,
   onApplyDirect,
   onClose,
 }: {
   open: boolean;
   anchor: HTMLElement | null;
+  /** The video being changed, if there is one. */
+  video: ReadableDraftVideo | null;
   onApply: (source: VideoSource) => void;
   onApplyDirect: (video: DirectVideo) => void;
   onClose: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const direct = video?.kind === "direct" ? video.video : null;
+  const link =
+    video?.kind === "provider"
+      ? videoPageUrl(video.source)
+      : direct
+        ? (direct.pageUrl ?? direct.src)
+        : "";
 
   return (
     <FloatingPopover
@@ -433,14 +495,20 @@ export function MomentVideoPopover({
       returnFocusOnEscape
       initialFocus={() => inputRef.current}
       role="dialog"
-      aria-label={m.moment_admin_add_video()}
+      aria-label={
+        video ? m.moment_admin_video_change() : m.moment_admin_add_video()
+      }
       className="w-96 max-w-[calc(100vw-1rem)] p-3"
     >
       <VideoEditorPanel
-        link=""
-        direct={null}
-        inserted
-        applyLabel={m.moment_admin_video_add()}
+        link={link}
+        direct={direct}
+        inserted={video === null}
+        applyLabel={
+          video === null
+            ? m.moment_admin_video_add()
+            : m.moment_admin_video_update()
+        }
         resolveDirectVideo={resolveDirectVideo}
         inputRef={inputRef}
         onApply={onApply}

@@ -16,6 +16,10 @@ import {
   useMediaUpload,
 } from "@/features/media/components/media-library/hooks";
 import type { MediaAsset } from "@/features/media/components/media-library/types";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  MAX_FILE_SIZE,
+} from "@/features/media/media.schema";
 import { MomentAvatar } from "@/features/moments/components/moment-avatar";
 import type { MomentImage } from "@/features/moments/schema/moments.schema";
 import {
@@ -26,25 +30,35 @@ import {
 import { EMPTY_VIDEO_META } from "@/features/posts/utils/video-source";
 import type {
   DirectVideo,
+  VideoMeta,
   VideoSource,
 } from "@/features/posts/utils/video-source";
 import { useThemeRecipe } from "@/features/theme/components/theme-recipe";
+import { orpcClient } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
-import type { DraftVideo, MomentDraft, StripItem } from "./moment-draft";
+import type {
+  MomentDraft,
+  ReadableDraftVideo,
+  StripItem,
+} from "./moment-draft";
 import {
   addLimitOf,
   appendImages,
   appendVideo,
   attachmentRoom,
+  attachmentsLocked,
   draftProblem,
   draftProblemMessage,
   draftTextLength,
   moveAttachment,
   removeAttachment,
+  replaceVideo,
   settledOf,
   settleUpload,
+  tileKeys,
   updateInputOf,
+  withVideoMeta,
 } from "./moment-draft";
 import type { UploadState } from "./moment-media-fields";
 import {
@@ -64,6 +78,11 @@ interface FormState {
 
 /** The count appears this close to the limit, so it is not noise before then. */
 const COUNT_SHOWN_FROM = 900;
+
+/** Whether the upload takes `file`: an accepted image type, within the size limit. */
+function isUploadable(file: File) {
+  return ACCEPTED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_FILE_SIZE;
+}
 
 /** The picture the browser can show of a file before it is uploaded. */
 function previewOf(file: File) {
@@ -164,6 +183,11 @@ export function MomentForm({
   const [fileDrags, setFileDrags] = useState(0);
   const [imagesAnchor, setImagesAnchor] = useState<HTMLElement | null>(null);
   const [videoAnchor, setVideoAnchor] = useState<HTMLElement | null>(null);
+  // The video panel changes this tile's video, anchored to it, when set.
+  const [editing, setEditing] = useState<{
+    key: string;
+    tile: HTMLElement;
+  } | null>(null);
   const rootRef = useRef<HTMLElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const library = useMediaPicker(panel === "images");
@@ -244,9 +268,12 @@ export function MomentForm({
   };
 
   const uploadImages = async (files: Array<File>) => {
-    // Files past the limit are not uploaded only to be left out.
-    const batch = files.slice(0, attachmentRoom(latest.current.items));
-    warnLeftOut(files.length - batch.length);
+    // Room is counted over the files that will be sent. The others still go to
+    // the upload, which says why each is refused, and take no place.
+    const sendable = files.filter(isUploadable);
+    const fits = sendable.slice(0, attachmentRoom(latest.current.items));
+    warnLeftOut(sendable.length - fits.length);
+    const batch = [...fits, ...files.filter((file) => !isUploadable(file))];
     if (batch.length === 0) return;
     setExpanded(true);
 
@@ -298,23 +325,77 @@ export function MomentForm({
 
   const pickImage = (asset: MediaAsset) => addImages([momentImageOf(asset)]);
 
-  /** A video, appended to the strip. */
-  const applyVideo = (video: DraftVideo) => {
-    const items = appendVideo(latest.current.items, video);
-    if (items) setItems(items);
+  const closeVideoPanel = () => {
     setPanel(null);
+    setEditing(null);
   };
-  const applyProvider = (source: VideoSource) =>
-    applyVideo({ kind: "provider", source, meta: EMPTY_VIDEO_META });
+
+  /** Looks a new link's title and cover up, to tell it from the others; for display only. */
+  const lookUpMeta = async (source: VideoSource) => {
+    let found: VideoMeta | null = null;
+    try {
+      found = await orpcClient.posts.admin.videoMeta({
+        provider: source.provider,
+        videoId: source.videoId,
+        page: source.page,
+      });
+    } catch {
+      return;
+    }
+    if (!found) return;
+    const items = withVideoMeta(latest.current.items, source, found);
+    if (items) setItems(items);
+  };
+
+  /** A video, appended to the strip, or in the place of the one being changed. */
+  const applyVideo = (video: ReadableDraftVideo) => {
+    if (editing) {
+      const at = tileKeys(latest.current.items).indexOf(editing.key);
+      const items = replaceVideo(latest.current.items, at, video);
+      if (items) setItems(items);
+    } else {
+      const items = appendVideo(latest.current.items, video);
+      if (items) setItems(items);
+    }
+    closeVideoPanel();
+  };
+  const applyProvider = (source: VideoSource) => {
+    const was = editing
+      ? latest.current.items[
+          tileKeys(latest.current.items).indexOf(editing.key)
+        ]
+      : undefined;
+    const same =
+      was?.type === "video" &&
+      was.video.kind === "provider" &&
+      was.video.source.provider === source.provider &&
+      was.video.source.videoId === source.videoId &&
+      was.video.source.page === source.page;
+    // The same video keeps what it has; a new one is looked up.
+    const meta = same ? was.video.meta : EMPTY_VIDEO_META;
+    applyVideo({ kind: "provider", source, meta });
+    if (!same) void lookUpMeta(source);
+  };
   const applyDirect = (video: DirectVideo) =>
     applyVideo({ kind: "direct", video });
+
+  // The video the panel is changing, if it is changing one.
+  const editedItem = editing
+    ? form.items[tileKeys(form.items).indexOf(editing.key)]
+    : undefined;
+  const editedVideo =
+    editedItem?.type === "video" && editedItem.video.kind !== "unreadable"
+      ? editedItem.video
+      : null;
 
   const length = draftTextLength(draft);
   const problem = draftProblem(draft);
   const changed = !requireChange || updateInputOf(initial, draft) !== null;
   const uploading = form.items.some((item) => item.type === "pending");
+  // A video this client cannot read cannot be written back with a changed list.
+  const listLocked = attachmentsLocked(initial, draft);
   const canSubmit =
-    problem === null && changed && !locked && !uploading && idle;
+    problem === null && changed && !locked && !listLocked && !uploading && idle;
   const dropping = fileDrags > 0;
 
   const submit = () => {
@@ -455,10 +536,21 @@ export function MomentForm({
                 onMove={(from, to) =>
                   setItems(moveAttachment(latest.current.items, from, to))
                 }
+                onEditVideo={(index, tile) => {
+                  const key = tileKeys(latest.current.items)[index];
+                  if (key === undefined) return;
+                  setEditing({ key, tile });
+                  setPanel("video");
+                }}
               />
             ) : null}
 
             {notice}
+            {listLocked ? (
+              <StatusText error className="text-xs">
+                {m.moment_admin_attachments_locked()}
+              </StatusText>
+            ) : null}
             {problemText ? (
               <StatusText error className="text-xs">
                 {problemText}
@@ -486,8 +578,13 @@ export function MomentForm({
                 label={nameWith(m.moment_admin_add_video(), videoReason)}
                 disabled={!idle || videoReason !== null}
                 aria-haspopup="dialog"
-                aria-expanded={panel === "video"}
-                onClick={() => setPanel(panel === "video" ? null : "video")}
+                aria-expanded={panel === "video" && editing === null}
+                onClick={() => {
+                  // Adding, also from the panel that was changing a tile.
+                  const closing = panel === "video" && editing === null;
+                  setEditing(null);
+                  setPanel(closing ? null : "video");
+                }}
               >
                 <Video size={18} />
               </IconButton>
@@ -545,11 +642,14 @@ export function MomentForm({
         onClose={() => setPanel(null)}
       />
       <MomentVideoPopover
+        // A panel for another tile, or for adding, starts over.
+        key={editing?.key ?? "add"}
         open={panel === "video"}
-        anchor={videoAnchor}
+        anchor={editing?.tile ?? videoAnchor}
+        video={editedVideo}
         onApply={applyProvider}
         onApplyDirect={applyDirect}
-        onClose={() => setPanel(null)}
+        onClose={closeVideoPanel}
       />
 
       {dropping ? (
