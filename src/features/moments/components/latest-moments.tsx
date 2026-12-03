@@ -54,15 +54,18 @@ function Thumbnail({ moment }: { moment: PublicMoment }) {
             className="absolute inset-0 size-full object-cover"
           />
         ) : null}
+        {/* With a count in the corner, the mark moves to the other one. */}
         <span
           className={
-            cover
-              ? "relative inline-flex size-6 items-center justify-center rounded-full bg-black/55"
-              : "relative"
+            count
+              ? "absolute top-0.5 left-0.5 inline-flex size-4 items-center justify-center rounded bg-black/55"
+              : cover
+                ? "relative inline-flex size-6 items-center justify-center rounded-full bg-black/55"
+                : "relative"
           }
         >
           <Play
-            size={cover ? 12 : 20}
+            size={count ? 10 : cover ? 12 : 20}
             fill="currentColor"
             strokeWidth={0}
             aria-hidden="true"
