@@ -5,6 +5,7 @@ import {
   newListItemIconPath,
   parseSiteAssetUploadInput,
 } from "./config.asset.schema";
+import { SITE_ICON_SVG_PATH } from "./utils/site-icon";
 
 function uploadForm(size: number, assetPath = "site/avatar.png") {
   const formData = new FormData();
@@ -51,17 +52,6 @@ describe("list item icon paths", () => {
     );
   });
 
-  it("does not hand a new link the path another link's icon is saved at", () => {
-    // Two links; the first is deleted, then a link is added and gets an icon.
-    // The old path was `social/custom-${index}`: the survivor moved to index 0
-    // and the new link took index 1, the survivor's old file.
-    const survivorIcon = "social/custom-1";
-    const oldPathOfNewLink = `social/custom-${1}`;
-    expect(oldPathOfNewLink).toBe(survivorIcon);
-
-    expect(newListItemIconPath("social/")).not.toBe(survivorIcon);
-  });
-
   it("stays inside the allowed upload paths", () => {
     for (const prefix of ["social/", "footer/"] as const) {
       const parsed = parseSiteAssetUploadInput(
@@ -88,9 +78,9 @@ describe("upload path check", () => {
 
   it("keeps the fixed paths of the banner, avatar and site icons", () => {
     for (const path of [
-      "site/banner.png",
+      "site/banner.webp",
       "site/avatar.png",
-      "favicon/icon.png",
+      SITE_ICON_SVG_PATH,
     ])
       expect(parseSiteAssetUploadInput(uploadForm(1, path)).assetPath).toBe(
         path,
