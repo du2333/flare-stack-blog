@@ -221,7 +221,7 @@ it("stores each custom icon at a path of its own, not one that follows the row's
     ],
   });
   const inputs = document.querySelectorAll<HTMLInputElement>(
-    'input[type="file"][accept=".svg,.png,.webp"]',
+    '.site-social-rows input[type="file"][accept=".svg,.png,.webp"]',
   );
   expect(inputs).toHaveLength(2);
   const file = new File(["<svg/>"], "i.svg", { type: "image/svg+xml" });
@@ -243,7 +243,12 @@ it("keeps the navigation links; the site icon is on the personalize page", () =>
   renderSite();
   expect(screen.getByText(m.settings_site_nav_title())).toBeTruthy();
   expect(screen.queryByText(m.personalize_site_icon())).toBeNull();
-  expect(document.querySelector('input[type="file"]')).toBeNull();
+  // The only uploads left are the Footer Notes' icons.
+  expect(
+    [...document.querySelectorAll('input[type="file"]')].filter(
+      (input) => !input.closest(".site-footer-note"),
+    ),
+  ).toEqual([]);
 });
 
 it("has no in-place editing and no presentation controls, which are on the personalize page", () => {
