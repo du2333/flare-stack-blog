@@ -124,7 +124,9 @@ describe("the footer as a band", () => {
     expect(opensInNewTab(rss)).toBe(true);
     expect(opensInNewTab(sitemap)).toBe(true);
 
-    const line = within(host).getByText(COPYRIGHT).parentElement!;
+    const notes = within(host).getByRole("list");
+    expect(notes.textContent).toBe(COPYRIGHT);
+    const line = notes.parentElement!;
     expect(line.contains(rss)).toBe(true);
     expect(line.contains(sitemap)).toBe(true);
     // They are not navigation entries.

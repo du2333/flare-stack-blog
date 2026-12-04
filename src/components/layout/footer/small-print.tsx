@@ -1,7 +1,6 @@
-import { useLoaderData, useRouteContext } from "@tanstack/react-router";
 import { Network, Rss } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { m } from "@/paraglide/messages";
+import { FooterNotes } from "./footer-notes";
 
 const LINK =
   "fuwari-expand-animation -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:text-(--theme-accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--theme-accent) pointer-coarse:-mx-2.5 pointer-coarse:min-h-11 pointer-coarse:px-2.5";
@@ -9,7 +8,7 @@ const LINK =
 /**
  * The small print two forms of the footer end in, the signature and the
  * colophon (signature.tsx, colophon.tsx): the feed and sitemap links, and
- * the copyright. Each form places the two itself and may add to their
+ * the Footer Notes. Each form places the two itself and may add to their
  * classes; what they say and how they look is the same in both.
  */
 
@@ -34,21 +33,11 @@ export function FeedLinks({ className }: { className?: string }) {
   );
 }
 
-/** The copyright in small: the year and the author's name. */
-export function Copyright({ className }: { className?: string }) {
-  const { siteConfig } = useRouteContext({ from: "__root__" });
-  const { currentYear } = useLoaderData({ from: "__root__" });
+/** The Footer Notes in small, where the copyright used to be. */
+export function SmallNotes({ className }: { className?: string }) {
   return (
-    <p
-      className={cn(
-        "text-xs leading-relaxed wrap-anywhere fuwari-text-50",
-        className,
-      )}
-    >
-      {m.footer_copyright({
-        year: currentYear.toString(),
-        author: siteConfig.author,
-      })}
-    </p>
+    <FooterNotes
+      className={cn("text-xs leading-relaxed fuwari-text-50", className)}
+    />
   );
 }

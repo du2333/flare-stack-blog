@@ -1,6 +1,6 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import type { FooterFormProps } from "./footer-form";
-import { Copyright, FeedLinks } from "./small-print";
+import { FeedLinks, SmallNotes } from "./small-print";
 import "./signature.css";
 
 /**
@@ -8,8 +8,8 @@ import "./signature.css";
  * sign-off of a printed page, flat under a rule and as wide as the shell
  * lets its footer region be. At one end the author's name in the heading
  * face, on a short stroke of the accent, over the tagline or else the
- * description; at the other the feed and sitemap links over the copyright in
- * small. It lists no navigation and has no brand mark, no social links and
+ * description; at the other the feed and sitemap links over the Footer Notes
+ * in small. It lists no navigation and has no brand mark, no social links and
  * no credit: a Theme picks it when its first screen and the profile card
  * already say who writes here. On a narrow screen the two ends stack.
  */
@@ -35,7 +35,7 @@ export function FooterSignature(_props: FooterFormProps) {
       <div className="flex shrink-0 flex-col gap-y-2.5 sm:items-end">
         {/* As tall as the name, so the two ends share their first line. */}
         <FeedLinks className="sm:h-8" />
-        <Copyright className="sm:text-right" />
+        <SmallNotes className="sm:text-right" />
       </div>
     </footer>
   );
