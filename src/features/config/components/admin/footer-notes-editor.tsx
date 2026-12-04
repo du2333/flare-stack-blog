@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { DragHandle } from "@/components/ui/drag-handle";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OverlayUpload } from "@/features/config/components/admin/overlay-upload";
 import { previewSrc } from "@/features/config/components/admin/preview-src";
+import { newListItemIconPath } from "@/features/config/config.asset.schema";
 import type { SystemConfig } from "@/features/config/config.schema";
 import {
   FOOTER_NOTE_TEXT_MAX,
@@ -169,6 +171,16 @@ function FooterNoteRow({
           aria-label={m.settings_footer_notes_href_label()}
           aria-invalid={errors?.href ? true : undefined}
           placeholder={m.settings_footer_notes_href_ph()}
+        />
+        <OverlayUpload
+          name={`site.footerNotes.${index}.icon`}
+          // A new file each time, so no other note's icon is overwritten.
+          assetPath={() => newListItemIconPath("footer/")}
+          accept=".svg,.png,.webp"
+          variant="regular"
+          label={
+            icon ? m.settings_replace() : m.settings_footer_notes_icon_upload()
+          }
         />
         {icon ? (
           <IconButton
