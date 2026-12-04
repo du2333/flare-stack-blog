@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
 import { FooterNotesEditor } from "./footer-notes-editor";
 import { SettingRow } from "./setting-row";
-import { useNavSort } from "./use-nav-sort";
+import { sortableRow, useNavSort } from "./use-nav-sort";
 import "./site-studio.css";
 
 export function SiteStudio() {
@@ -167,22 +167,6 @@ type NavSorting = ReturnType<typeof useNavSort>;
 type NavHrefName =
   | `site.navLinks.${number}.href`
   | `site.navLinks.${number}.children.${number}.href`;
-
-/** What a row of a sortable list hands its element: its ref, its drag state. */
-function sortableRow(sorting: NavSorting, id: string) {
-  return {
-    ref: (node: HTMLDivElement | null) => {
-      if (node) sorting.rows.current.set(id, node);
-      else sorting.rows.current.delete(id);
-    },
-    "data-dragging": sorting.drag?.id === id,
-    "data-drop-target": sorting.drag?.target === id && sorting.drag?.id !== id,
-    style:
-      sorting.drag?.id === id
-        ? { transform: `translateY(${sorting.drag.offset}px)` }
-        : undefined,
-  };
-}
 
 /** The address of a link or of a child link; it completes a bare host. */
 function NavHrefInput({
@@ -526,21 +510,8 @@ function SocialLinksEditor() {
           return (
             <div
               key={field.id}
-              ref={(node) => {
-                if (node) sorting.rows.current.set(field.id, node);
-                else sorting.rows.current.delete(field.id);
-              }}
+              {...sortableRow(sorting, field.id)}
               className="site-social-item site-nav-item"
-              data-dragging={sorting.drag?.id === field.id}
-              data-drop-target={
-                sorting.drag?.target === field.id &&
-                sorting.drag?.id !== field.id
-              }
-              style={
-                sorting.drag?.id === field.id
-                  ? { transform: `translateY(${sorting.drag.offset}px)` }
-                  : undefined
-              }
             >
               <div className="site-social-row">
                 <DragHandle
