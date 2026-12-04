@@ -15,17 +15,35 @@ export const SITE_ASSET_ACCEPTED_TYPES = [
   "image/vnd.microsoft.icon",
 ] as const;
 
+/** Where the icon of a list item (a social link, a Footer Note) is stored. */
+const LIST_ITEM_ICON_PREFIXES = ["social/", "footer/"] as const;
+
 const ALLOWED_ASSET_PREFIXES = [
   "favicon/",
-  "social/",
+  ...LIST_ITEM_ICON_PREFIXES,
   // Banner image and avatar, shared by every Theme.
   "site/",
   // Where they were uploaded before; saved addresses still point here.
   "themes/fuwari/",
 ] as const;
 
+/**
+ * A fresh path for the icon of one list item. An index or a position would let
+ * an upload overwrite the file of another item after a delete or a reorder.
+ */
+export function newListItemIconPath(
+  prefix: (typeof LIST_ITEM_ICON_PREFIXES)[number],
+): string {
+  return `${prefix}${crypto.randomUUID()}`;
+}
+
 function isAllowedAssetPath(path: string): boolean {
   const normalized = path.replace(/^\/+/, "").replace(/\\/g, "/");
+  // A dot segment would leave the allowed folder after the prefix matched.
+  if (
+    normalized.split("/").some((segment) => segment === "." || segment === "..")
+  )
+    return false;
   return ALLOWED_ASSET_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
