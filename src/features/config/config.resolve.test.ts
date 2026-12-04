@@ -117,6 +117,32 @@ describe("resolveSiteConfig navLinks", () => {
   });
 });
 
+describe("resolveSiteConfig footerNotes", () => {
+  const COPYRIGHT = [{ text: "© {year} {author}" }];
+
+  it("reads a stored Site Config without Footer Notes as the copyright note", () => {
+    expect(
+      resolveSiteConfig({ site: { title: "Saved", author: "Ada" } })
+        .footerNotes,
+    ).toEqual(COPYRIGHT);
+  });
+
+  it("keeps a stored empty list empty", () => {
+    expect(
+      resolveSiteConfig({ site: { footerNotes: [] } }).footerNotes,
+    ).toEqual([]);
+  });
+
+  it("replaces a stored list it cannot read with the copyright note, whole", () => {
+    const six = Array.from({ length: 6 }, (_, index) => ({
+      text: `Note ${index}`,
+    }));
+    expect(
+      resolveSiteConfig({ site: { footerNotes: six } }).footerNotes,
+    ).toEqual(COPYRIGHT);
+  });
+});
+
 type StoredConfig = Parameters<typeof resolveSiteConfig>[0];
 
 describe("resolveSiteConfig personalization shared by all Themes", () => {

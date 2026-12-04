@@ -1,24 +1,24 @@
-import { useLoaderData, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages";
+import { FooterNotes } from "./footer-notes";
 
 /**
  * The footer as a caption (Theme Recipe, footer: "caption"): centred under a
- * rule, the copyright, the feed and sitemap links, the credit.
+ * rule, the Footer Notes, the feed and sitemap links, the credit.
  */
 export function FooterCaption() {
   const { siteConfig } = useRouteContext({ from: "__root__" });
-  const { currentYear } = useLoaderData({ from: "__root__" });
 
   return (
     <>
       <div className="border-t border-(--theme-rule,var(--fuwari-divider)) my-10 [border-top-style:var(--theme-rule-style)] mx-4 md:mx-32" />
       <div className="border-dashed border-(--theme-rule,var(--fuwari-divider)) rounded-2xl mb-12 flex flex-col items-center justify-center px-6 py-8">
         <div className="fuwari-text-50 text-sm text-center">
-          {m.footer_copyright({
-            year: currentYear.toString(),
-            author: siteConfig.author,
-          })}{" "}
-          /{" "}
+          {siteConfig.footerNotes.length > 0 ? (
+            <>
+              <FooterNotes className="inline" /> /{" "}
+            </>
+          ) : null}
           <a
             href="/rss.xml"
             target="_blank"

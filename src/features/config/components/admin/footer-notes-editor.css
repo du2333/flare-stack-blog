@@ -1,0 +1,77 @@
+/*
+ * The Footer Notes of 「设置」 · 站点 (footer-notes-editor.tsx). They are laid
+ * out as the social links of site-studio.css are, and take their sizes from
+ * there so the two lists line up: the handle column and the gap
+ * (--site-nav-handle, --site-nav-gap), the 32px icon box, the 36px column of
+ * a medium IconButton, 10px between rows, and the 4px 10px around the add
+ * action that .site-nav-add-child has. Inside a row: a handle, the
+ * icon, the text and remove, with the link and the icon's upload under the
+ * text.
+ */
+.site-footer-notes {
+  /* The icon box beside the text, as wide as a social link's. */
+  --site-footer-note-icon: 32px;
+  display: grid;
+  gap: 10px;
+}
+.site-footer-note {
+  display: grid;
+  gap: var(--site-nav-gap);
+}
+.site-footer-note-row {
+  display: grid;
+  grid-template-columns:
+    var(--site-nav-handle) var(--site-footer-note-icon) minmax(0, 1fr)
+    36px;
+  align-items: center;
+  gap: var(--site-nav-gap);
+}
+/* Under the text: the link, then the icon's actions, starting where the text
+   does. */
+.site-footer-note-extra {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  padding-left: calc(
+    var(--site-nav-handle) + var(--site-footer-note-icon) + 2 *
+      var(--site-nav-gap)
+  );
+}
+.site-footer-note-icon {
+  display: grid;
+  place-items: center;
+  width: var(--site-footer-note-icon);
+  height: var(--site-footer-note-icon);
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-hover);
+  color: var(--admin-fg-3);
+}
+/* The icon at the size the footer shows it. */
+.site-footer-note-icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.site-footer-notes-hint {
+  margin-top: var(--site-nav-gap);
+  color: var(--admin-fg-3);
+  font-size: var(--admin-text-meta);
+  line-height: var(--admin-leading-meta);
+}
+.site-footer-notes-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: var(--site-nav-gap);
+}
+.site-footer-notes-add .site-footer-notes-hint {
+  margin-top: 0;
+}
+/* The breakpoint of site-studio.css, where the social links stack too. */
+@media (max-width: 450px) {
+  /* The link and the upload take the whole width under the text. */
+  .site-footer-note-extra {
+    padding-left: 0;
+  }
+}

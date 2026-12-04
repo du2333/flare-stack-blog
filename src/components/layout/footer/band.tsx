@@ -1,4 +1,4 @@
-import { Link, useLoaderData, useRouteContext } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { Home } from "lucide-react";
 import { resolveBrandMarkImage } from "@/features/config/utils/brand-mark";
 import {
@@ -10,6 +10,7 @@ import { flattenNavOptions } from "../nav-options";
 import { PublicNavLink } from "../public-nav-link";
 import { SocialLinks } from "../social-links";
 import type { FooterFormProps } from "./footer-form";
+import { FooterNotes } from "./footer-notes";
 import "./band.css";
 
 const BRAND_MARK_SIZE = 32;
@@ -50,12 +51,11 @@ const QUIET_LINK =
  * wide as the shell lets its footer region be, with what it shows kept to
  * the page width. The site signs off (the brand mark and the title, the
  * tagline or else the description, the social links) beside every
- * navigation link, a group's links in its place, over one quiet line with the copyright and the feed and
- * sitemap links. It has no credit.
+ * navigation link, a group's links in its place, over one quiet line with
+ * the Footer Notes and the feed and sitemap links. It has no credit.
  */
 export function FooterBand({ navOptions }: FooterFormProps) {
   const { siteConfig } = useRouteContext({ from: "__root__" });
-  const { currentYear } = useLoaderData({ from: "__root__" });
   const line = siteConfig.tagline || siteConfig.description;
   const hasSocialLinks = siteConfig.social.some((link) => link.url);
 
@@ -98,18 +98,14 @@ export function FooterBand({ navOptions }: FooterFormProps) {
             ))}
           </nav>
         </div>
-        {/* The copyright at one end and the feed and sitemap links at the
-            other; where one line does not hold both, the links go under it.
-            Back to top never lies on the band: the shell that picks this
-            form rests it above (--shell-floating-actions-position). */}
+        {/* The Footer Notes at one end and the feed and sitemap links at
+            the other; where one line does not hold both, the links go under
+            them, still at the end, as they stay when there is no note. Back
+            to top never lies on the band: the shell that picks this form
+            rests it above (--shell-floating-actions-position). */}
         <div className="mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-(--theme-rule,var(--fuwari-divider)) pt-5 text-sm fuwari-text-50 [border-top-style:var(--theme-rule-style)]">
-          <p className="min-w-0 wrap-anywhere">
-            {m.footer_copyright({
-              year: currentYear.toString(),
-              author: siteConfig.author,
-            })}
-          </p>
-          <div className="flex items-center gap-5">
+          <FooterNotes className="min-w-0" />
+          <div className="ms-auto flex items-center gap-5">
             <a
               href="/rss.xml"
               target="_blank"

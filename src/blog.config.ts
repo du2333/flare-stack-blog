@@ -11,6 +11,9 @@ export const blogConfig = {
     { platform: "rss", url: "/rss.xml" },
   ],
   navLinks: [],
+  // The copyright line, which used to be built in; a Site Config saved before
+  // Footer Notes existed shows it too.
+  footerNotes: [{ text: "© {year} {author}" }],
   icons: {
     faviconSvg: "/favicon.svg",
     favicon96: "/favicon-96x96.png",
