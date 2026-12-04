@@ -12,6 +12,7 @@ import type { SystemConfig } from "@/features/config/config.schema";
 import {
   FOOTER_NOTE_TEXT_MAX,
   FOOTER_NOTES_MAX,
+  type FooterNote,
 } from "@/features/config/utils/footer-notes";
 import { canonicalizeNavHref } from "@/features/config/utils/nav-links";
 import { m } from "@/paraglide/messages";
@@ -19,6 +20,9 @@ import { sortableRow, useNavSort } from "./use-nav-sort";
 import "./footer-notes-editor.css";
 
 type NavSorting = ReturnType<typeof useNavSort>;
+
+/** A new row; the form drops its empty link and icon when it saves. */
+const EMPTY_NOTE: Required<FooterNote> = { text: "", href: "", icon: "" };
 
 /**
  * The Footer Notes of 「设置」 · 站点: a sortable list as the social links
@@ -60,11 +64,11 @@ export function FooterNotesEditor() {
           ))}
         </div>
       ) : (
-        <p className="site-footer-notes-note">
+        <p className="site-footer-notes-hint">
           {m.settings_footer_notes_empty()}
         </p>
       )}
-      <p className="site-footer-notes-note">
+      <p className="site-footer-notes-hint">
         {m.settings_footer_notes_placeholders({
           year: "{year}",
           author: "{author}",
@@ -77,12 +81,12 @@ export function FooterNotesEditor() {
           disabled={full}
           aria-describedby={full ? "site-footer-notes-limit" : undefined}
           icon={<Plus size={15} />}
-          onClick={() => append({ text: "", href: "", icon: "" })}
+          onClick={() => append({ ...EMPTY_NOTE })}
         >
           {m.settings_footer_notes_add()}
         </Button>
         {full ? (
-          <span id="site-footer-notes-limit" className="site-footer-notes-note">
+          <span id="site-footer-notes-limit" className="site-footer-notes-hint">
             {m.settings_footer_notes_limit({ max: FOOTER_NOTES_MAX })}
           </span>
         ) : null}

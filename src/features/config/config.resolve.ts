@@ -141,7 +141,8 @@ export function resolveSiteConfig(
     social: migrateSocial(config?.site?.social),
     navLinks: normalizeNavLinks(config?.site?.navLinks),
     // Absent (saved before Footer Notes existed) reads as the default
-    // copyright note; an empty list stays empty.
+    // copyright note; an empty list stays empty. A stored list the schema
+    // rejects (six notes written by hand) is replaced whole by the default.
     footerNotes: firstValid(
       FullSiteConfigSchema.shape.footerNotes,
       [config?.site?.footerNotes],

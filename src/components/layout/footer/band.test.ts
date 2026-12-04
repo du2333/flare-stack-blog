@@ -144,6 +144,20 @@ describe("the footer as a band", () => {
     expect(host.textContent).not.toContain("Flare Stack Blog");
   });
 
+  it("keeps the feed and sitemap links at the end of their line when there is no note", async () => {
+    const host = await renderFooter({
+      form: "band",
+      site: { ...SITE, footerNotes: [] },
+    });
+    const [rss] = linksTo(host, "/rss.xml");
+    const links = rss!.parentElement!;
+
+    expect(within(host).queryByRole("list")).toBeNull();
+    // The only item of the line, pushed to its end as beside the notes.
+    expect(links.parentElement!.children).toHaveLength(1);
+    expect([...links.classList]).toContain("ms-auto");
+  });
+
   it("signs off with the site title as a link home, the tagline and the social links", async () => {
     const host = await renderFooter({ form: "band" });
 

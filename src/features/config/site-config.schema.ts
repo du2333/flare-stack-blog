@@ -11,6 +11,7 @@ import {
 import {
   FOOTER_NOTE_TEXT_MAX,
   FOOTER_NOTES_MAX,
+  type FooterNote,
   isFooterNoteHref,
 } from "./utils/footer-notes";
 import { SOCIAL_PLATFORM_KEYS } from "./utils/social-platforms";
@@ -230,7 +231,7 @@ const FooterNotesSchema = z.array(FooterNoteSchema).max(FOOTER_NOTES_MAX);
 
 /** The issues of one note of the Footer Notes form, at `index`. */
 function footerNoteIssues(
-  note: { text: string; href?: string; icon?: string },
+  note: FooterNote,
   index: number,
   ctx: z.RefinementCtx,
 ) {

@@ -1,6 +1,5 @@
 import { Network, Rss } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { FooterNotes } from "./footer-notes";
 
 const LINK =
   "fuwari-expand-animation -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:text-(--theme-accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--theme-accent) pointer-coarse:-mx-2.5 pointer-coarse:min-h-11 pointer-coarse:px-2.5";
@@ -33,11 +32,5 @@ export function FeedLinks({ className }: { className?: string }) {
   );
 }
 
-/** The Footer Notes in small, where the copyright used to be. */
-export function SmallNotes({ className }: { className?: string }) {
-  return (
-    <FooterNotes
-      className={cn("text-xs leading-relaxed fuwari-text-50", className)}
-    />
-  );
-}
+/** The small type of the Footer Notes (footer-notes.tsx) in the small print. */
+export const SMALL_NOTES = "text-xs leading-relaxed fuwari-text-50";

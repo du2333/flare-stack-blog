@@ -1,6 +1,8 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
+import { cn } from "@/lib/utils";
 import type { FooterFormProps } from "./footer-form";
-import { FeedLinks, SmallNotes } from "./small-print";
+import { FooterNotes } from "./footer-notes";
+import { FeedLinks, SMALL_NOTES } from "./small-print";
 import "./signature.css";
 
 /**
@@ -35,7 +37,7 @@ export function FooterSignature(_props: FooterFormProps) {
       <div className="flex shrink-0 flex-col gap-y-2.5 sm:items-end">
         {/* As tall as the name, so the two ends share their first line. */}
         <FeedLinks className="sm:h-8" />
-        <SmallNotes className="sm:text-right" />
+        <FooterNotes className={cn(SMALL_NOTES, "sm:text-right")} />
       </div>
     </footer>
   );

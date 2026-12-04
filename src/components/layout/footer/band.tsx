@@ -100,11 +100,12 @@ export function FooterBand({ navOptions }: FooterFormProps) {
         </div>
         {/* The Footer Notes at one end and the feed and sitemap links at
             the other; where one line does not hold both, the links go under
-            them. Back to top never lies on the band: the shell that picks
-            this form rests it above (--shell-floating-actions-position). */}
+            them, still at the end, as they stay when there is no note. Back
+            to top never lies on the band: the shell that picks this form
+            rests it above (--shell-floating-actions-position). */}
         <div className="mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-(--theme-rule,var(--fuwari-divider)) pt-5 text-sm fuwari-text-50 [border-top-style:var(--theme-rule-style)]">
           <FooterNotes className="min-w-0" />
-          <div className="flex items-center gap-5">
+          <div className="ms-auto flex items-center gap-5">
             <a
               href="/rss.xml"
               target="_blank"
