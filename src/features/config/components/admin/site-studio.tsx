@@ -8,6 +8,7 @@ import { DragHandle } from "@/components/ui/drag-handle";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { newListItemIconPath } from "@/features/config/config.asset.schema";
 import { OverlayUpload } from "@/features/config/components/admin/overlay-upload";
 import { previewSrc } from "@/features/config/components/admin/preview-src";
 import type { SystemConfig } from "@/features/config/config.schema";
@@ -595,7 +596,7 @@ function SocialLinksEditor() {
                   />
                   <OverlayUpload
                     name={`site.social.${index}.icon`}
-                    assetPath={`social/custom-${index}`}
+                    assetPath={() => newListItemIconPath("social/")}
                     accept=".svg,.png,.webp"
                     variant="regular"
                     label={

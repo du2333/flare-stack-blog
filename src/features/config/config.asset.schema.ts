@@ -18,14 +18,29 @@ export const SITE_ASSET_ACCEPTED_TYPES = [
 const ALLOWED_ASSET_PREFIXES = [
   "favicon/",
   "social/",
+  // Icons of the Footer Notes.
+  "footer/",
   // Banner image and avatar, shared by every Theme.
   "site/",
   // Where they were uploaded before; saved addresses still point here.
   "themes/fuwari/",
 ] as const;
 
+/**
+ * A fresh path for the icon of one list item. An index or a position would let
+ * an upload overwrite the file of another item after a delete or a reorder.
+ */
+export function newListItemIconPath(prefix: `${string}/`): string {
+  return `${prefix}${crypto.randomUUID()}`;
+}
+
 function isAllowedAssetPath(path: string): boolean {
   const normalized = path.replace(/^\/+/, "").replace(/\\/g, "/");
+  // A dot segment would leave the allowed folder after the prefix matched.
+  if (
+    normalized.split("/").some((segment) => segment === "." || segment === "..")
+  )
+    return false;
   return ALLOWED_ASSET_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 

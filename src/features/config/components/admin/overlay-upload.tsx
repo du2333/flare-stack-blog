@@ -23,7 +23,8 @@ export function OverlayUpload({
   variant = "overlay",
 }: {
   name: FieldPath<SystemConfig>;
-  assetPath: string;
+  /** A function is called once per upload, for a path that must not repeat. */
+  assetPath: string | (() => string);
   accept: string;
   className?: string;
   label?: string;
@@ -36,7 +37,10 @@ export function OverlayUpload({
   const currentValue = watch(name);
   const upload = useMutation({
     mutationFn: (file: File) =>
-      orpcClient.config.admin.uploadAsset({ file, assetPath }),
+      orpcClient.config.admin.uploadAsset({
+        file,
+        assetPath: typeof assetPath === "function" ? assetPath() : assetPath,
+      }),
     onSuccess: (result) => {
       setValue(name, result.url, { shouldDirty: true, shouldValidate: true });
       toast.success(m.settings_asset_upload_success());
