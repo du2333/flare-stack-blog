@@ -7,6 +7,25 @@ import {
 } from "react";
 import { useReducedMotion } from "@/hooks/use-motion";
 
+/** What a row of a sortable list hands its element: its ref, its drag state. */
+export function sortableRow(
+  sorting: ReturnType<typeof useNavSort>,
+  id: string,
+) {
+  return {
+    ref: (node: HTMLDivElement | null) => {
+      if (node) sorting.rows.current.set(id, node);
+      else sorting.rows.current.delete(id);
+    },
+    "data-dragging": sorting.drag?.id === id,
+    "data-drop-target": sorting.drag?.target === id && sorting.drag?.id !== id,
+    style:
+      sorting.drag?.id === id
+        ? { transform: `translateY(${sorting.drag.offset}px)` }
+        : undefined,
+  };
+}
+
 export function useNavSort(
   ids: string[],
   move: (from: number, to: number) => void,

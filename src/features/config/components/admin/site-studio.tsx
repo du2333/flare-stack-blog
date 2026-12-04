@@ -27,6 +27,7 @@ import {
 } from "@/features/config/utils/social-platforms";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
+import { FooterNotesEditor } from "./footer-notes-editor";
 import { SettingRow } from "./setting-row";
 import { useNavSort } from "./use-nav-sort";
 import "./site-studio.css";
@@ -40,6 +41,9 @@ export function SiteStudio() {
       <AdminFormSection title={m.settings_group_site_links()}>
         <SocialLinksEditor />
         <NavLinksEditor />
+      </AdminFormSection>
+      <AdminFormSection title={m.settings_group_site_footer()}>
+        <FooterNotesEditor />
       </AdminFormSection>
       <p className="site-moved-hint">
         {m.settings_site_moved_to_personalize()}
