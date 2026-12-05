@@ -91,11 +91,7 @@ describe.each(FORMS)("the Footer Notes of the %s", (form) => {
       "listitem",
     );
 
-    expect(items.map((item) => item.textContent)).toEqual([
-      `${NOTE_TEXTS[0]}·`,
-      `${NOTE_TEXTS[1]}·`,
-      NOTE_TEXTS[2],
-    ]);
+    expect(items.map((item) => item.textContent)).toEqual(NOTE_TEXTS);
     expect(host.querySelector("b")).toBeNull();
   });
 
@@ -129,8 +125,8 @@ describe.each(FORMS)("the Footer Notes of the %s", (form) => {
     expect(third!.querySelector("img")).toBeNull();
   });
 
-  // Lines break between notes only, and the dot ends the note before it,
-  // so no line starts with one.
+  // From sm up, lines break between notes only, and the dot ends the note
+  // before it, so no line starts with one.
   it("separates the notes by a middle dot that closes each note but the last", async () => {
     const host = await renderFooter({
       form,
@@ -142,11 +138,35 @@ describe.each(FORMS)("the Footer Notes of the %s", (form) => {
 
     for (const item of items.slice(0, -1)) {
       const dot = item.lastElementChild!;
-      expect(dot.textContent).toBe("·");
+      expect(dot.hasAttribute("data-separator")).toBe(true);
       expect(dot.getAttribute("aria-hidden")).toBe("true");
+      expect(dot.textContent).toBe("");
       expect(item.classList).toContain("inline-flex");
     }
-    expect(items.at(-1)!.textContent).toBe(NOTE_TEXTS[2]);
+    expect(items.at(-1)!.querySelector("[data-separator]")).toBeNull();
+  });
+
+  // On a phone each note takes a line, and a dot would dangle at its end.
+  it("stands several notes one to a line on a phone, without dots", async () => {
+    const host = await renderFooter({
+      form,
+      site: { ...SITE, footerNotes: NOTES },
+    });
+    const list = within(host).getByRole("list");
+
+    expect([...list.classList]).toEqual(
+      expect.arrayContaining(["max-sm:flex", "max-sm:flex-col"]),
+    );
+    for (const dot of list.querySelectorAll("[data-separator]"))
+      expect(dot.classList).toContain("max-sm:hidden");
+  });
+
+  it("leaves one note as it is on a phone, with no separator", async () => {
+    const host = await renderFooter({ form });
+    const list = within(host).getByRole("list");
+
+    expect(list.className).not.toContain("max-sm:flex");
+    expect(list.querySelector("[data-separator]")).toBeNull();
   });
 
   it("shows no note, and no separator for one, when the list is empty", async () => {

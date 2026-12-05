@@ -11,19 +11,28 @@ const NOTE_LINK =
  * the notes take that place's alignment and small type. Nothing when the
  * list is empty.
  *
- * A note is one box, its icon before its text and, unless it is the last,
- * the middle dot after it. Lines break between boxes only, so a dot ends a
- * line and never starts one, whatever the alignment; a note longer than the
- * line wraps inside its box.
+ * From `sm` up a note is one box, its icon before its text and, unless it is
+ * the last, a middle dot after it. Lines break between boxes only, so a dot
+ * ends a line and never starts one, whatever the alignment; a note longer
+ * than the line wraps inside its box. On a phone several notes stand one to
+ * a line, without dots, aligned by the form (`max-sm:items-*`); the list is
+ * a column there. One note is one box at every width.
  */
 export function FooterNotes({ className }: { className?: string }) {
   const { siteConfig } = useRouteContext({ from: "__root__" });
   const { currentYear } = useLoaderData({ from: "__root__" });
   const notes = siteConfig.footerNotes;
   if (notes.length === 0) return null;
+  const several = notes.length > 1;
 
   return (
-    <ul className={cn("wrap-anywhere", className)}>
+    <ul
+      className={cn(
+        "wrap-anywhere",
+        several && "max-sm:flex max-sm:flex-col",
+        className,
+      )}
+    >
       {notes.map((note, index) => {
         const content = (
           <>
@@ -49,7 +58,9 @@ export function FooterNotes({ className }: { className?: string }) {
           <li
             // The notes have no id; their order is all that tells them apart.
             key={index}
-            className="inline-flex max-w-full items-center gap-x-1.5 not-last:me-1.5"
+            // Top-aligned: on the baseline, a note that starts with its icon
+            // would sit on the icon's foot, higher than one without.
+            className="inline-flex max-w-full items-center gap-x-1.5 align-top sm:not-last:me-1.5"
           >
             {note.href ? (
               <a
@@ -66,9 +77,13 @@ export function FooterNotes({ className }: { className?: string }) {
               </span>
             )}
             {index < notes.length - 1 ? (
-              <span aria-hidden="true" className="shrink-0">
-                ·
-              </span>
+              // Drawn, not the "·" glyph, which sits low in CJK fonts: a
+              // dot in the middle of the text's height, in its colour.
+              <span
+                aria-hidden="true"
+                data-separator=""
+                className="size-0.75 shrink-0 rounded-full bg-current max-sm:hidden"
+              />
             ) : null}
           </li>
         );

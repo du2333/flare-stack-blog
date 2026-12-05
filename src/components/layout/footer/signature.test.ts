@@ -7,6 +7,7 @@ import {
   COPYRIGHT,
   linksTo,
   NAV_OPTIONS,
+  NOTES,
   opensInNewTab,
   renderFooter,
   SITE,
@@ -144,5 +145,28 @@ describe("the footer as a signature", () => {
     expect(signature.textContent).toBe(
       site.author + (site.tagline || site.description),
     );
+  });
+
+  // Beside the name they would squeeze it, and past the links run off the
+  // page: several notes take a line of their own under both ends.
+  it("puts several notes on a line of their own under both ends, at the end", async () => {
+    const host = await renderFooter({
+      form: "signature",
+      site: { ...SITE, footerNotes: NOTES },
+    });
+    const footer = host.querySelector("footer")!;
+    const [signature, close, notes] = [...footer.children];
+
+    expect(footer.children).toHaveLength(3);
+    expect(notes).toBe(within(host).getByRole("list"));
+    expect([...notes!.classList]).toEqual(
+      expect.arrayContaining(["sm:basis-full", "sm:text-right"]),
+    );
+    expect(footer.classList).toContain("sm:flex-wrap");
+    // The name's end starts from nothing, so the links keep its line.
+    expect([...signature!.classList]).toEqual(
+      expect.arrayContaining(["sm:grow", "sm:basis-0"]),
+    );
+    expect(close!.textContent).toBe("RSSSitemap");
   });
 });
