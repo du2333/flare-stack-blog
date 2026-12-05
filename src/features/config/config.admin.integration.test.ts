@@ -403,6 +403,63 @@ describe("personalization shared by all Themes", () => {
   });
 });
 
+describe("Footer Notes", () => {
+  const COPYRIGHT = [{ text: "© {year} {author}" }];
+
+  it("start as the copyright note, save as sent, and return to it when a save leaves them out", async () => {
+    const context = createTestContext();
+    expect((await getSiteConfig(context)).footerNotes).toEqual(COPYRIGHT);
+
+    const notes = [
+      {
+        text: "京ICP备12345678号",
+        href: "https://beian.miit.gov.cn/",
+        icon: "/images/asset/footer/emblem.png?v=1",
+      },
+      { text: "CC BY-NC-SA 4.0 · {author}" },
+    ];
+    await updateSystemConfig(context, {
+      section: "site",
+      expectedRevision: 0,
+      site: { footerNotes: notes },
+    });
+    expect((await getSiteConfig(context)).footerNotes).toEqual(notes);
+    expect((await getAdminConfig(context)).config.site?.footerNotes).toEqual(
+      notes,
+    );
+
+    // An empty list is kept: the footer shows no note.
+    await updateSystemConfig(context, {
+      section: "site",
+      expectedRevision: 1,
+      site: { footerNotes: [] },
+    });
+    expect((await getSiteConfig(context)).footerNotes).toEqual([]);
+
+    const saved = await updateSystemConfig(context, {
+      section: "site",
+      expectedRevision: 2,
+      site: { title: "Only title" },
+    });
+    expect(saved.config.site?.footerNotes).toEqual(COPYRIGHT);
+  });
+
+  it("rejects a sixth note, blank text and a link that is not http(s)", () => {
+    const site = (footerNotes: Array<Record<string, unknown>>) =>
+      UpdateConfigSectionSchema.safeParse({
+        section: "site",
+        expectedRevision: 0,
+        site: { footerNotes },
+      }).success;
+    expect(site([{ text: "Note" }])).toBe(true);
+    expect(site(Array.from({ length: 6 }, () => ({ text: "Note" })))).toBe(
+      false,
+    );
+    expect(site([{ text: " " }])).toBe(false);
+    expect(site([{ text: "x", href: "javascript:alert(1)" }])).toBe(false);
+  });
+});
+
 describe("navigation groups", () => {
   const site = (navLinks: Array<Record<string, unknown>>) =>
     UpdateConfigSectionSchema.safeParse({

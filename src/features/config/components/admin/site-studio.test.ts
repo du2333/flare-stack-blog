@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -21,6 +22,7 @@ import {
   TAGLINE_MAX,
 } from "@/features/config/site-config.schema";
 import { NAV_LINK_CHILDREN_MAX } from "@/features/config/utils/nav-links";
+import { orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
 import { SiteStudio } from "./site-studio";
 
@@ -208,11 +210,45 @@ it("asks for a name and an icon on a custom platform only", () => {
   expect(screen.queryByLabelText(m.settings_social_label_label())).toBeNull();
 });
 
+it("stores each custom icon at a path of its own, not one that follows the row's position", async () => {
+  const uploadAsset = vi.mocked(orpcClient.config.admin.uploadAsset);
+  uploadAsset.mockReset();
+  uploadAsset.mockResolvedValue({ url: "/images/icon?v=1" });
+  renderSite({
+    social: [
+      { platform: "custom", url: "https://a.example", label: "A" },
+      { platform: "custom", url: "https://b.example", label: "B" },
+    ],
+  });
+  const inputs = document.querySelectorAll<HTMLInputElement>(
+    '.site-social-rows input[type="file"][accept=".svg,.png,.webp"]',
+  );
+  expect(inputs).toHaveLength(2);
+  const file = new File(["<svg/>"], "i.svg", { type: "image/svg+xml" });
+  // The second row used to upload to social/custom-1, the file a row that moved
+  // there after a delete would already hold.
+  for (let upload = 1; upload <= 2; upload++) {
+    fireEvent.change(inputs[1], { target: { files: [file] } });
+    await waitFor(() => expect(uploadAsset).toHaveBeenCalledTimes(upload));
+  }
+  const [first, second] = uploadAsset.mock.calls.map(
+    ([input]) => input.assetPath,
+  );
+  expect(first).toMatch(/^social\/[0-9a-f-]{36}$/);
+  expect(second).toMatch(/^social\/[0-9a-f-]{36}$/);
+  expect(first).not.toBe(second);
+});
+
 it("keeps the navigation links; the site icon is on the personalize page", () => {
   renderSite();
   expect(screen.getByText(m.settings_site_nav_title())).toBeTruthy();
   expect(screen.queryByText(m.personalize_site_icon())).toBeNull();
-  expect(document.querySelector('input[type="file"]')).toBeNull();
+  // The only uploads left are the Footer Notes' icons.
+  expect(
+    [...document.querySelectorAll('input[type="file"]')].filter(
+      (input) => !input.closest(".site-footer-note"),
+    ),
+  ).toEqual([]);
 });
 
 it("has no in-place editing and no presentation controls, which are on the personalize page", () => {

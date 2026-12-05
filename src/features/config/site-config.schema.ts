@@ -8,6 +8,12 @@ import {
   NAV_LINK_LABEL_MAX,
   NAV_LINKS_MAX,
 } from "./utils/nav-links";
+import {
+  FOOTER_NOTE_TEXT_MAX,
+  FOOTER_NOTES_MAX,
+  type FooterNote,
+  isFooterNoteHref,
+} from "./utils/footer-notes";
 import { SOCIAL_PLATFORM_KEYS } from "./utils/social-platforms";
 
 const SocialLinkSchema = z.object({
@@ -191,6 +197,103 @@ function createNavLinksFormSchema() {
     });
 }
 
+/** A site asset address, such as an upload answers: root-relative. */
+function isFooterNoteIcon(value: string) {
+  return value.startsWith("/") && !value.startsWith("//");
+}
+
+const FooterNoteSchema = z
+  .object({
+    text: createSiteTextSchema(FOOTER_NOTE_TEXT_MAX)
+      .pipe(z.string().min(1))
+      .describe(
+        `Plain text, at most ${FOOTER_NOTE_TEXT_MAX} characters, trimmed. {year} becomes the current year and {author} the Site Config author; there is no other templating, and HTML or Markdown shows as typed.`,
+      ),
+    href: z
+      .string()
+      .trim()
+      .refine(isFooterNoteHref, { message: "Please enter an http(s) URL" })
+      .optional()
+      .describe("Where the note links to, in a new tab: an http(s) URL."),
+    icon: z
+      .string()
+      .refine(isFooterNoteIcon, {
+        message: "Please enter a root-relative path",
+      })
+      .optional()
+      .describe(
+        "Icon shown small before the text: the address a site asset upload under footer/ answered.",
+      ),
+  })
+  .describe("A Footer Note: a line of text with an optional link and icon.");
+
+const FooterNotesSchema = z.array(FooterNoteSchema).max(FOOTER_NOTES_MAX);
+
+/** The issues of one note of the Footer Notes form, at `index`. */
+function footerNoteIssues(
+  note: FooterNote,
+  index: number,
+  ctx: z.RefinementCtx,
+) {
+  if (!note.text) {
+    ctx.addIssue({
+      code: "custom",
+      message: m.settings_site_validation_footer_note_text_required(),
+      path: [index, "text"],
+    });
+  } else if (note.text.length > FOOTER_NOTE_TEXT_MAX) {
+    ctx.addIssue({
+      code: "custom",
+      message: m.settings_site_validation_too_long({
+        max: FOOTER_NOTE_TEXT_MAX,
+      }),
+      path: [index, "text"],
+    });
+  }
+  if (note.href && !isFooterNoteHref(note.href)) {
+    ctx.addIssue({
+      code: "custom",
+      message: m.settings_site_validation_invalid_footer_note_href(),
+      path: [index, "href"],
+    });
+  }
+  if (note.icon && !isFooterNoteIcon(note.icon)) {
+    ctx.addIssue({
+      code: "custom",
+      message: m.settings_site_validation_invalid_asset_path(),
+      path: [index, "icon"],
+    });
+  }
+}
+
+/** The form's rows, with an empty link or icon left out of what is saved. */
+function createFooterNotesFormSchema() {
+  return z
+    .array(
+      z.object({
+        text: z.string(),
+        href: z.string().optional(),
+        icon: z.string().optional(),
+      }),
+    )
+    .max(FOOTER_NOTES_MAX)
+    .transform((notes) =>
+      notes.map((note) => {
+        // A bare host gets https://, as the navigation links do.
+        const href = canonicalizeNavHref(note.href ?? "");
+        const icon = note.icon?.trim() ?? "";
+        return {
+          text: note.text.trim(),
+          ...(href && { href }),
+          ...(icon && { icon }),
+        };
+      }),
+    )
+    .superRefine((notes, ctx) => {
+      notes.forEach((note, index) => footerNoteIssues(note, index, ctx));
+    });
+}
+
 function createSiteTextFormSchema(max: number) {
   return z
     .string()
@@ -353,6 +456,7 @@ export const FullSiteConfigSchema = z.object({
   description: createSiteTextSchema(SITE_DESCRIPTION_MAX),
   social: z.array(SocialLinkSchema),
   navLinks: z.array(NavLinkSchema).max(NAV_LINKS_MAX),
+  footerNotes: FooterNotesSchema,
   icons: z.object({
     // Empty when an uploaded raster icon has no SVG beside it, so the tab
     // shows the uploaded icon rather than the default vector one.
@@ -382,6 +486,7 @@ export function createSiteConfigInputFormSchema() {
     description: createSiteTextFormSchema(SITE_DESCRIPTION_MAX).optional(),
     social: z.array(SocialLinkSchema).optional(),
     navLinks: createNavLinksFormSchema().optional(),
+    footerNotes: createFooterNotesFormSchema().optional(),
     icons: z
       .object({
         faviconSvg: createOptionalAssetPathFormSchema().optional(),
@@ -419,6 +524,9 @@ export const SiteConfigInputSchema = z.object({
     .describe(
       `Custom links the navigation shows after its built-in entries, at most ${NAV_LINKS_MAX}. Each is a link or a group of links.`,
     ),
+  footerNotes: FooterNotesSchema.optional().describe(
+    `Footer Notes, at most ${FOOTER_NOTES_MAX}: the lines the footer of every public page shows in this order, whatever the Theme, such as the copyright, a filing number or a licence statement. Each text may use the placeholders {year} and {author}. Omitted, it returns to the default, the single note "© {year} {author}"; an empty list shows no note.`,
+  ),
   icons: z
     .object({
       faviconSvg: createOptionalAssetPathSchema().optional(),

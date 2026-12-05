@@ -11,7 +11,12 @@ import { ArchivePost } from "./archive/archive-post";
 vi.mock("@tanstack/react-router", async () => ({
   ...(await vi.importActual("@tanstack/react-router")),
   useLoaderData: () => ({ currentYear: 2026 }),
-  useRouteContext: () => ({ siteConfig: { author: "Test author" } }),
+  useRouteContext: () => ({
+    siteConfig: {
+      author: "Test author",
+      footerNotes: [{ text: "© {year} {author}" }],
+    },
+  }),
   Link: ({ children }: { children: ReactNode }) =>
     createElement("a", null, children),
 }));

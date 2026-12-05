@@ -14,7 +14,6 @@ import {
   DEFAULT_THEME_RECIPE,
   type ThemeRecipe,
 } from "@/features/theme/theme-recipe";
-import { m } from "@/paraglide/messages";
 import { Footer } from ".";
 
 /** Shaped like the host's list: the built-in entries, then the custom links. */
@@ -46,7 +45,28 @@ export const SITE: SystemConfig["site"] = {
   social: [{ platform: "github", url: "https://github.com/ada" }],
 };
 
-export const COPYRIGHT = m.footer_copyright({ year: "2026", author: "Ada" });
+/** The default Footer Note, filled in: SITE saves none. */
+export const COPYRIGHT = "© 2026 Ada";
+
+/** Three Footer Notes: with an icon and a link, with a link, and plain. */
+export const NOTES: NonNullable<
+  NonNullable<SystemConfig["site"]>["footerNotes"]
+> = [
+  {
+    text: "Filing {year}",
+    href: "https://beian.example/",
+    icon: "/images/asset/footer/emblem.png",
+  },
+  { text: "CC BY-NC-SA {author}", href: "https://licence.example/" },
+  { text: "<b>Plain</b> {date}" },
+];
+
+/** The text of NOTES as the footer shows it. */
+export const NOTE_TEXTS = [
+  "Filing 2026",
+  "CC BY-NC-SA Ada",
+  "<b>Plain</b> {date}",
+];
 
 /**
  * Renders the footer as the host does, under a recipe with this form of it,

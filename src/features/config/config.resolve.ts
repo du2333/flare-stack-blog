@@ -140,6 +140,14 @@ export function resolveSiteConfig(
     description: config?.site?.description ?? blogConfig.description,
     social: migrateSocial(config?.site?.social),
     navLinks: normalizeNavLinks(config?.site?.navLinks),
+    // Absent (saved before Footer Notes existed) reads as the default
+    // copyright note; an empty list stays empty. A stored list the schema
+    // rejects (six notes written by hand) is replaced whole by the default.
+    footerNotes: firstValid(
+      FullSiteConfigSchema.shape.footerNotes,
+      [config?.site?.footerNotes],
+      blogConfig.footerNotes.map((note) => ({ ...note })),
+    ),
     icons: {
       faviconSvg: resolveFaviconSvg(config?.site?.icons),
       favicon96: config?.site?.icons?.favicon96 || blogConfig.icons.favicon96,

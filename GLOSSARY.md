@@ -100,6 +100,10 @@ _Avoid_: Layout, template, frame
 The choices a **Theme** makes among the forms that shared content parts offer, such as a card or a row for a **Post** in a list.
 _Avoid_: Preset, variant set, component override
 
+**Footer Note**:
+A line of text in **Site Config**, with an optional link and icon, that the footer of every public page shows whatever the **Theme**, such as a filing number or a licence statement.
+_Avoid_: 备案号, footer text, small print, 页脚声明, 底部信息
+
 **Colour Scheme**:
 Whether pages are shown light or dark. Each visitor chooses it or follows their system; it is independent of the **Theme**.
 _Avoid_: Theme, appearance, 外观主题, dark theme
@@ -234,6 +238,7 @@ _Avoid_: New commit, fork update
 - **System Config** contains **Site Config**.
 - **System Config** may include one **Webhook Endpoint**.
 - Public blog pages consume **Site Config** when rendering.
+- The copyright line is a **Footer Note** that **Site Config** starts with; the **Admin** may change or remove it like any other.
 - A **Notification Event** can be delivered through email or a **Webhook Endpoint** according to **System Config**.
 - A **Notification Event** does not include the email recipient.
 - A **Notification Event** for a **Comment** links to that **Comment** on the public page of its **Post** or **Moment**. Where it names a **Post** by its title, it names a **Moment** by the start of its text.

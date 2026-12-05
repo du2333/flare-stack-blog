@@ -27,8 +27,7 @@ describe("the footer as a colophon", () => {
     expect(footer.tagName).toBe("FOOTER");
     expect(footer.children).toHaveLength(2);
     expect(host.textContent).toBe(`RSSSitemap${COPYRIGHT}`);
-    expect(within(host).getByText(COPYRIGHT).tagName).toBe("P");
-    expect(footer.lastElementChild).toBe(within(host).getByText(COPYRIGHT));
+    expect(footer.lastElementChild).toBe(within(host).getByRole("list"));
   });
 
   it("names each link after an icon that says nothing, and opens it in a new tab", async () => {
