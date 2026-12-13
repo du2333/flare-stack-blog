@@ -10,6 +10,8 @@ const MAX_HEADING_LEVEL = 4;
 const FRONT_MATTER = /^﻿?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
 export interface ParseMarkdownOptions {
+  /** Use a leading H1 as the post title before adjusting heading levels. */
+  extractTitle?: boolean;
   /** Whether an image may stay an image; the others are kept as text. */
   acceptsImage: (src: string) => boolean;
   /**
@@ -28,6 +30,7 @@ export interface ParseMarkdownOptions {
 }
 
 export interface ParsedMarkdown {
+  title?: string;
   content: Array<JSONContent>;
   /** Sources of the refused images, kept as `![alt](src)` text. */
   refusedImages: Array<string>;
@@ -202,6 +205,17 @@ export function parseMarkdown(
 ): ParsedMarkdown {
   const parsed = getMarkdownManager().parse(markdown.replace(FRONT_MATTER, ""));
   const content = parsed.content ?? [];
+  const first = content[0];
+  const title =
+    options.extractTitle &&
+    first?.type === "heading" &&
+    first.attrs?.level === 1
+      ? first.content
+          ?.map((node) => node.text ?? node.attrs?.alt)
+          .join("")
+          .trim()
+      : undefined;
+  if (title) content.shift();
   const context: NormalizeContext = {
     acceptsImage: options.acceptsImage,
     autolinkLine: options.autolinkLine,
@@ -210,6 +224,7 @@ export function parseMarkdown(
   };
 
   return {
+    ...(title && { title }),
     content: withoutAutolinkFlags(normalizeBlocks(content, context)),
     refusedImages: context.refusedImages,
   };

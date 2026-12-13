@@ -12,8 +12,38 @@ export function useCreatePost() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => orpcClient.posts.admin.create(),
+    mutationFn: async (files: Array<File> | void) => {
+      if (!files) return orpcClient.posts.admin.create();
+      const { importMarkdown } =
+        await import("@/features/posts/utils/import-markdown");
+      const result = await importMarkdown(
+        files,
+        (source) =>
+          typeof source === "string"
+            ? orpcClient.media.importFromUrl({ url: source })
+            : orpcClient.media.upload({ image: source }),
+        window.location.origin,
+      );
+      if (result.error) {
+        toast.error(
+          result.error === "document"
+            ? m.admin_posts_import_invalid()
+            : m.admin_posts_import_image({
+                name: result.src.startsWith("data:")
+                  ? "data:image"
+                  : result.src.slice(0, 120),
+              }),
+        );
+        return null;
+      }
+      return orpcClient.posts.admin.create({ data: result.data });
+    },
+    onSettled: (_, _error, files) => {
+      if (files)
+        void queryClient.invalidateQueries({ queryKey: orpc.media.key() });
+    },
     onSuccess: (post) => {
+      if (!post) return;
       void queryClient.invalidateQueries({
         queryKey: orpc.posts.admin.list.key(),
       });

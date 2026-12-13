@@ -25,7 +25,7 @@ export function isPostMarkdownImage(src: string): boolean {
 }
 
 /** The video a bare address alone in a paragraph names. */
-function videoOfLine(text: string): JSONContent | null {
+export function videoOfLine(text: string): JSONContent | null {
   const input = parseVideoInput(text);
   return input.kind === "video"
     ? {
