@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
+import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
 import { extractImageKey } from "@/features/media/utils/media.utils";
 import { orpc, orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
@@ -36,8 +37,10 @@ export function useMediaUrlImport(known: ReadonlyArray<MediaAsset>) {
         momentCount: 0,
         isCover: false,
       };
-    } catch {
-      toast.error(m.media_import_fail());
+    } catch (error) {
+      toast.error(m.media_import_fail(), {
+        description: mediaInvalidReason(error),
+      });
       return null;
     } finally {
       setImporting(false);

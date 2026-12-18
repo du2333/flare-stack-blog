@@ -13,6 +13,7 @@ import {
   mediaStatsQuery,
 } from "@/features/media/queries";
 import type { MediaSort } from "@/features/media/media.schema";
+import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
 import { orpc, orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
 import { MediaInUseError, mediaInUseMessage } from "../media-usage";
@@ -144,14 +145,9 @@ export function useMediaLibrary() {
       toast.success(m.media_replace_success());
     },
     onError: (error) => {
-      const typeChanged =
-        error instanceof ORPCError &&
-        error.code === "MEDIA_INVALID" &&
-        (error.data as { detail?: string } | undefined)?.detail ===
-          "TYPE_CHANGED";
-      toast.error(
-        typeChanged ? m.media_replace_type_changed() : m.media_replace_fail(),
-      );
+      toast.error(m.media_replace_fail(), {
+        description: mediaInvalidReason(error),
+      });
     },
   });
 

@@ -14,6 +14,7 @@ import { SlashMenu } from "@/features/posts/editor/extensions/slash-menu";
 import { VideoEditing } from "@/features/posts/editor/extensions/video";
 import type { ImageUploadResult } from "@/features/posts/editor/extensions/upload-image";
 import { ImageUpload } from "@/features/posts/editor/extensions/upload-image";
+import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
 import { orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
 
@@ -81,7 +82,12 @@ export const extensions = [
     onUpload: handleImageUpload,
     onError: (error) => {
       toast.error(m.editor_image_upload_failed(), {
-        description: error.message || m.editor_action_unknown_error(),
+        // The server's own message is English; a refused file has a sentence
+        // in the user's language.
+        description:
+          mediaInvalidReason(error) ||
+          error.message ||
+          m.editor_action_unknown_error(),
       });
     },
   }),
