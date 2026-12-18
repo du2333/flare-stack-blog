@@ -67,10 +67,12 @@ export function cleanMediaName(name: string) {
 }
 
 /**
- * The file name of an image taken from an address: `name`, the Admin's or the
- * last part of the address, with the extension of the type the response turned
- * out to be. The stored key takes its extension from this name, so it must not
- * name another type. A name with nothing left is `image.<ext>`.
+ * The file name of an image whose type is known from its bytes or its
+ * response, not from its name: an image taken from an address (`name` is the
+ * Admin's or the last part of the address) or an upload under another type's
+ * name. It ends in the extension of `mimeType`. The stored key takes its
+ * extension from this name, so it must not name another type. A name with
+ * nothing left is `image.<ext>`.
  */
 export function importedMediaName(name: string, mimeType: string) {
   const extension = imageExtensionOf(mimeType);

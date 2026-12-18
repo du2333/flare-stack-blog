@@ -1,37 +1,39 @@
+export type SniffedImageType =
+  | "image/jpeg"
+  | "image/png"
+  | "image/gif"
+  | "image/webp"
+  | "image/svg+xml";
+
 /**
- * Whether a file's bytes are the image type it declares. A raster format is
- * recognized by its file signature; an SVG must be text with an `<svg` root.
- * The declared type is what the file is stored and served as, so a mismatch
- * (text declared as PNG, a JPEG declared as GIF) is refused at upload.
+ * The accepted image type a file's bytes are, or undefined when they are none.
+ * A raster format is recognized by its file signature; an SVG must be text
+ * with an `<svg` root. The type a file declares is only what its name or its
+ * sender says: an image is stored and served as what its bytes are, and bytes
+ * that are no image (text declared as PNG) are refused at upload.
  */
-export function matchesDeclaredImageType(
+export function sniffImageType(
   buffer: ArrayBuffer,
-  mimeType: string,
-): boolean {
+): SniffedImageType | undefined {
   const bytes = new Uint8Array(buffer);
-  switch (mimeType) {
-    case "image/jpeg":
-    case "image/jpg":
-      return startsWith(bytes, [0xff, 0xd8, 0xff]);
-    case "image/png":
-      return startsWith(
-        bytes,
-        [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-      );
-    case "image/gif":
-      return (
-        startsWith(bytes, ascii("GIF87a")) || startsWith(bytes, ascii("GIF89a"))
-      );
-    case "image/webp":
-      return (
-        startsWith(bytes, ascii("RIFF")) &&
-        startsWith(bytes.subarray(8), ascii("WEBP"))
-      );
-    case "image/svg+xml":
-      return isSvgText(bytes);
-    default:
-      return false;
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return "image/png";
   }
+  if (
+    startsWith(bytes, ascii("GIF87a")) ||
+    startsWith(bytes, ascii("GIF89a"))
+  ) {
+    return "image/gif";
+  }
+  if (
+    startsWith(bytes, ascii("RIFF")) &&
+    startsWith(bytes.subarray(8), ascii("WEBP"))
+  ) {
+    return "image/webp";
+  }
+  if (isSvgText(bytes)) return "image/svg+xml";
+  return undefined;
 }
 
 function ascii(text: string) {
