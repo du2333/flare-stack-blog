@@ -559,7 +559,7 @@
   "admin_posts_import_unsaved_download": "Could not be downloaded",
   "admin_posts_import_unsaved_address": "The address is invalid or not public",
   "admin_posts_import_unsaved_unknown": "Could not be saved",
-  "admin_posts_import_images_more": "{count} more",
+  "admin_posts_import_more": "{count} more",
   "admin_posts_creating": "Creating...",
   "admin_posts_search_placeholder": "Search posts",
   "admin_posts_empty_title": "No posts yet",

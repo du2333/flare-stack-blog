@@ -48,7 +48,7 @@ function shortList(lines: Array<string>) {
   const rest = lines.length - 3;
   return [
     ...lines.slice(0, 3),
-    ...(rest > 0 ? [m.admin_posts_import_images_more({ count: rest })] : []),
+    ...(rest > 0 ? [m.admin_posts_import_more({ count: rest })] : []),
   ].join("\n");
 }
 

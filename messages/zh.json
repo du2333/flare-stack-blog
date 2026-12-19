@@ -542,7 +542,7 @@
   "admin_posts_import_unsaved_download": "无法下载",
   "admin_posts_import_unsaved_address": "地址无效，或不是公网地址",
   "admin_posts_import_unsaved_unknown": "保存失败",
-  "admin_posts_import_images_more": "另有 {count} 张",
+  "admin_posts_import_more": "另有 {count} 项",
   "admin_posts_creating": "创建中...",
   "admin_posts_search_placeholder": "搜索文章",
   "admin_posts_empty_title": "还没有文章",

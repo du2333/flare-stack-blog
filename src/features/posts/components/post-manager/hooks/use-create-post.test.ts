@@ -172,10 +172,9 @@ describe("why an import failed", () => {
     await run([article(images.map((src) => `![](${src})`).join("\n\n"))]);
     expect(shownError()).toEqual([
       m.admin_posts_import_images_not_found(),
-      [
-        ...images.slice(0, 3),
-        m.admin_posts_import_images_more({ count: 2 }),
-      ].join("\n"),
+      [...images.slice(0, 3), m.admin_posts_import_more({ count: 2 })].join(
+        "\n",
+      ),
     ]);
   });
 
@@ -190,7 +189,7 @@ describe("why an import failed", () => {
         "file:///a",
         `${long.slice(0, 50)}…${long.slice(-49)}`,
         "data:text/html,c",
-        m.admin_posts_import_images_more({ count: 1 }),
+        m.admin_posts_import_more({ count: 1 }),
       ].join("\n"),
     ]);
   });
@@ -268,7 +267,7 @@ describe("remote images that could not be saved", () => {
             reason: m.admin_posts_import_unsaved_unknown(),
           }),
         ),
-        m.admin_posts_import_images_more({ count: 2 }),
+        m.admin_posts_import_more({ count: 2 }),
       ].join("\n"),
     );
   });
