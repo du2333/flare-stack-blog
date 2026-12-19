@@ -297,6 +297,7 @@ export async function importFromUrl(
   const response = fetched.data;
 
   if (!response.ok) {
+    await response.discardBody();
     return err({ reason: "MEDIA_IMPORT_FAILED" });
   }
 
@@ -305,15 +306,26 @@ export async function importFromUrl(
     .trim()
     .toLowerCase();
   if (!ACCEPTED_IMAGE_TYPES.includes(mime)) {
+    await response.discardBody();
     return mediaInvalid("TYPE_UNRECOGNIZED");
   }
 
-  const buffer = await response.arrayBuffer();
+  const body = await response.readBody(MAX_FILE_SIZE);
+  if (body.error) {
+    const { reason } = body.error;
+    switch (reason) {
+      case "TOO_LARGE":
+        return mediaInvalid("TOO_LARGE");
+      case "UNREACHABLE":
+        return err({ reason: "MEDIA_IMPORT_FAILED" });
+      default:
+        reason satisfies never;
+        return err({ reason: "MEDIA_IMPORT_FAILED" });
+    }
+  }
+  const buffer = body.data;
   if (buffer.byteLength === 0) {
     return mediaInvalid("EMPTY");
-  }
-  if (buffer.byteLength > MAX_FILE_SIZE) {
-    return mediaInvalid("TOO_LARGE");
   }
 
   const file = new File(

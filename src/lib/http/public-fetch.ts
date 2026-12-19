@@ -1,5 +1,5 @@
 import { classifyHost, isPublicAddress } from "@/lib/http/public-address";
-import { err, ok } from "@/lib/errors";
+import { err, ok, type Result } from "@/lib/errors";
 
 /*
  * A GET of an address someone else chose, made only when every hop of it is
@@ -103,6 +103,80 @@ export async function checkPublicUrl(
   return addresses.every(isPublicAddress) ? null : notPublic;
 }
 
+/**
+ * A response from an address someone else chose. The raw body is kept out of
+ * reach: its length is the remote server's to decide, so it is only read up
+ * to a limit the caller names. A caller that does not read it discards it.
+ */
+export interface PublicResponse {
+  ok: boolean;
+  status: number;
+  headers: Headers;
+  /** The whole body, when it is at most `maxBytes` long. */
+  readBody: (
+    maxBytes: number,
+  ) => Promise<
+    Result<ArrayBuffer, { reason: "TOO_LARGE" } | { reason: "UNREACHABLE" }>
+  >;
+  /** Gives up the body unread, which frees its connection. */
+  discardBody: () => Promise<void>;
+}
+
+async function discardBody(response: Response) {
+  // A body that already failed rejects the cancel; it is gone either way.
+  await response.body?.cancel().catch(() => undefined);
+}
+
+async function readBody(
+  response: Response,
+  maxBytes: number,
+): ReturnType<PublicResponse["readBody"]> {
+  // The header only saves a pointless read: it may be missing or wrong, so
+  // the bytes are counted whatever it says.
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    await discardBody(response);
+    return err({ reason: "TOO_LARGE" } as const);
+  }
+
+  const chunks: Array<Uint8Array> = [];
+  let size = 0;
+  // Read by hand: in workerd a `for await` over a body that fails midway
+  // leaves an unhandled rejection behind besides the error it throws.
+  const reader = response.body?.getReader();
+  try {
+    for (;;) {
+      const next = await reader?.read();
+      if (!next || next.done) break;
+      size += next.value.byteLength;
+      if (size > maxBytes) {
+        await reader?.cancel().catch(() => undefined);
+        return err({ reason: "TOO_LARGE" } as const);
+      }
+      chunks.push(next.value);
+    }
+  } catch {
+    return err({ reason: "UNREACHABLE" } as const);
+  }
+
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return ok(body.buffer);
+}
+
+function publicResponse(response: Response): PublicResponse {
+  return {
+    ok: response.ok,
+    status: response.status,
+    headers: response.headers,
+    readBody: (maxBytes) => readBody(response, maxBytes),
+    discardBody: () => discardBody(response),
+  };
+}
+
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
@@ -135,9 +209,11 @@ export async function fetchPublicUrl(
     } catch {
       return err({ reason: "UNREACHABLE" } as const);
     }
-    if (!REDIRECT_STATUSES.has(response.status)) return ok(response);
+    if (!REDIRECT_STATUSES.has(response.status)) {
+      return ok(publicResponse(response));
+    }
 
-    await response.body?.cancel();
+    await discardBody(response);
     const location = response.headers.get("location");
     if (!location) return err({ reason: "UNREACHABLE" } as const);
     try {

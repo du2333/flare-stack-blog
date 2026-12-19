@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { unwrap } from "@/lib/errors";
 import { checkPublicUrl, fetchPublicUrl } from "@/lib/http/public-fetch";
 
 type DnsRecords = Record<string, { A?: Array<string>; AAAA?: Array<string> }>;
@@ -143,7 +144,8 @@ describe("fetchPublicUrl", () => {
       },
     );
 
-    expect(await result.data?.text()).toBe("png");
+    const body = unwrap(await unwrap(result).readBody(3));
+    expect(new TextDecoder().decode(body)).toBe("png");
     expect(fetchedPages(fetchMock)).toEqual([
       "https://images.example/a.png",
       "https://cdn.example/a.png",
@@ -228,5 +230,99 @@ describe("fetchPublicUrl", () => {
     });
     expect(result.error).toMatchObject({ reason: "NOT_PUBLIC" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the body of a public response", () => {
+  /** Fetches a response whose body is `chunks`, noting how far it was read. */
+  async function fetchBody(
+    chunks: Array<Uint8Array | Error>,
+    headers: Record<string, string> = {},
+  ) {
+    const seen = { reads: 0, cancelled: false };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const chunk = chunks[seen.reads++];
+          if (chunk instanceof Error) throw chunk;
+          if (chunk) controller.enqueue(chunk);
+          else controller.close();
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    stubNetwork(
+      { "images.example": { A: ["93.184.216.34"] } },
+      {
+        "https://images.example/a.png": () => new Response(stream, { headers }),
+      },
+    );
+    const response = unwrap(
+      await fetchPublicUrl(new URL("https://images.example/a.png"), {
+        signal: signal(),
+      }),
+    );
+    return { response, seen };
+  }
+
+  const bytes = (...values: Array<number>) => new Uint8Array(values);
+
+  it("joins the chunks of a body exactly at the limit", async () => {
+    const { response } = await fetchBody([bytes(1, 2), bytes(3), bytes(4)], {
+      "content-length": "4",
+    });
+    const body = unwrap(await response.readBody(4));
+    expect([...new Uint8Array(body)]).toEqual([1, 2, 3, 4]);
+  });
+
+  it("reads a response without a body as empty", async () => {
+    stubNetwork({}, { "http://8.8.8.8/": () => new Response(null) });
+    const response = unwrap(
+      await fetchPublicUrl(new URL("http://8.8.8.8/"), { signal: signal() }),
+    );
+    expect(unwrap(await response.readBody(4)).byteLength).toBe(0);
+    await response.discardBody();
+  });
+
+  it("refuses a declared length over the limit without reading", async () => {
+    const { response, seen } = await fetchBody([bytes(1)], {
+      "content-length": "5",
+    });
+    expect((await response.readBody(4)).error).toEqual({ reason: "TOO_LARGE" });
+    expect(seen).toEqual({ reads: 0, cancelled: true });
+  });
+
+  it.each([
+    ["no declared length", {}],
+    ["an understated length", { "content-length": "1" }],
+    ["a malformed length", { "content-length": "many" }],
+  ])(
+    "stops at the chunk that passes the limit, with %s",
+    async (_case, headers) => {
+      const { response, seen } = await fetchBody(
+        [bytes(1, 2, 3), bytes(4, 5), bytes(6), bytes(7)],
+        headers,
+      );
+      expect((await response.readBody(4)).error).toEqual({
+        reason: "TOO_LARGE",
+      });
+      expect(seen).toEqual({ reads: 2, cancelled: true });
+    },
+  );
+
+  it("answers UNREACHABLE for a body that fails midway", async () => {
+    const { response } = await fetchBody([bytes(1), new Error("lost")]);
+    expect((await response.readBody(4)).error).toEqual({
+      reason: "UNREACHABLE",
+    });
+  });
+
+  it("discards a body without reading it", async () => {
+    const { response, seen } = await fetchBody([bytes(1)]);
+    await response.discardBody();
+    expect(seen).toEqual({ reads: 0, cancelled: true });
   });
 });
