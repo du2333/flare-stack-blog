@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { ORPCError } from "@orpc/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_FILE_SIZE } from "@/features/media/media.schema";
+import { orpcClient } from "@/lib/orpc";
+import { toast } from "@/lib/toast";
+import { m } from "@/paraglide/messages";
+import { useCreatePost } from "./use-create-post";
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@/lib/orpc", () => ({
+  orpcClient: {
+    posts: { admin: { create: vi.fn() } },
+    media: { upload: vi.fn(), importFromUrl: vi.fn() },
+  },
+  orpc: {
+    media: { key: () => ["media"] },
+    posts: { admin: { list: { key: () => ["posts"] } } },
+    dashboard: { overview: { key: () => ["overview"] } },
+  },
+}));
+vi.mock("@/lib/toast", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
+const create = vi.mocked(orpcClient.posts.admin.create);
+const upload = vi.mocked(orpcClient.media.upload);
+const importFromUrl = vi.mocked(orpcClient.media.importFromUrl);
+
+type Created = Awaited<ReturnType<typeof create>>;
+type Media = Awaited<ReturnType<typeof upload>>;
+
+beforeEach(() => {
+  create.mockResolvedValue({ id: 7 } as Created);
+  upload.mockResolvedValue({ url: "/images/saved.png" } as Media);
+  importFromUrl.mockResolvedValue({ url: "/images/saved.png" } as Media);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function article(text: string, name = "post.md") {
+  return new File([text], name, { type: "text/markdown" });
+}
+
+function refusal(code: string, data?: unknown) {
+  return new ORPCError(code, { defined: true, status: 400, data });
+}
+
+/** Runs the mutation as the Posts list does; without files it is a new post. */
+async function run(files?: Array<File>) {
+  const queryClient = new QueryClient();
+  const { result } = renderHook(() => useCreatePost(), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children),
+  });
+  await act(() => result.current.mutateAsync(files).catch(() => undefined));
+}
+
+/** The title and description of the one error shown. */
+function shownError() {
+  expect(toast.error).toHaveBeenCalledOnce();
+  const [title, options] = vi.mocked(toast.error).mock.calls[0];
+  return [title, options?.description];
+}
+
+describe("why an import failed", () => {
+  it("names a local image that was not chosen, and says what to choose", async () => {
+    await run([article("![](img/a.png)")]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_image_missing({ name: "img/a.png" }),
+      m.admin_posts_import_image_missing_desc(),
+    ]);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      new File(["x"], "a.bmp", { type: "image/bmp" }),
+      m.media_invalid_type_mismatch,
+    ],
+    [
+      new File([], "a.png", { type: "image/png" }),
+      m.admin_posts_import_image_empty,
+    ],
+    [
+      new File([new Uint8Array(MAX_FILE_SIZE + 1)], "a.png", {
+        type: "image/png",
+      }),
+      m.media_validation_file_too_large,
+    ],
+  ])("says why a chosen image cannot be uploaded (%#)", async (image, why) => {
+    await run([article(`![](${image.name})`), image]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_image_failed({ name: image.name }),
+      why(),
+    ]);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      refusal("MEDIA_INVALID", { detail: "TYPE_MISMATCH" }),
+      m.media_invalid_type_mismatch,
+    ],
+    [
+      new TypeError("Failed to fetch"),
+      m.admin_posts_import_image_upload_failed,
+    ],
+  ])("says why the server did not take an image (%#)", async (error, why) => {
+    upload.mockRejectedValue(error);
+    const image = new File(["notes"], "a.png", { type: "image/png" });
+    await run([article("![](a.png)"), image]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_image_failed({ name: "a.png" }),
+      why(),
+    ]);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not print an embedded image's address", async () => {
+    await run([article("![](data:image/bmp;base64,YQ==)")]);
+    expect(shownError()[0]).toBe(
+      m.admin_posts_import_image_failed({ name: "data:image" }),
+    );
+  });
+
+  it("shortens a long path but keeps the file's name", async () => {
+    await run([article(`![](${"folder/".repeat(40)}a.png)`)]);
+    const [title] = shownError();
+    expect(title).toContain("…");
+    expect(title).toContain("/a.png");
+    expect(title).toHaveLength(
+      m.admin_posts_import_image_missing({ name: "" }).length + 100,
+    );
+  });
+
+  it("says the article is too long", async () => {
+    create.mockRejectedValue(
+      refusal("POST_CONTENT_TOO_LARGE", {
+        field: "contentJson",
+        limit: 1_000_000,
+        size: 2_000_000,
+      }),
+    );
+    await run([article("Body")]);
+    expect(shownError()[0]).toBe(m.editor_content_too_large({ limit: 1000 }));
+  });
+
+  it("names the images the media library does not have", async () => {
+    const images = ["a", "b", "c", "d", "e"].map(
+      (name) => `/images/${name}.png`,
+    );
+    create.mockRejectedValue(refusal("CONTENT_IMAGE_NOT_FOUND", { images }));
+    await run([article(images.map((src) => `![](${src})`).join("\n\n"))]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_images_not_found(),
+      [
+        ...images.slice(0, 3),
+        m.admin_posts_import_images_more({ count: 2 }),
+      ].join("\n"),
+    ]);
+  });
+
+  it("tells several articles in a folder from no usable article", async () => {
+    await run([article("a", "a.md"), article("b", "b.md")]);
+    expect(shownError()[0]).toBe(m.admin_posts_import_several());
+    vi.mocked(toast.error).mockClear();
+    await run([article(" ")]);
+    expect(shownError()[0]).toBe(m.admin_posts_import_invalid());
+  });
+
+  it("asks to try again when the draft failed for no known reason", async () => {
+    create.mockRejectedValue(new TypeError("Failed to fetch"));
+    await run([article("Body")]);
+    expect(shownError()[0]).toBe(m.admin_posts_create_failed());
+  });
+});
+
+it("creates an empty post and opens it", async () => {
+  await run();
+  expect(create).toHaveBeenCalledExactlyOnceWith();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({
+    to: "/admin/posts/edit/$id",
+    params: { id: "7" },
+  });
+});
+
+it("says an empty post could not be created", async () => {
+  create.mockRejectedValue(new TypeError("Failed to fetch"));
+  await run();
+  expect(shownError()).toEqual([m.admin_posts_create_failed(), undefined]);
+});

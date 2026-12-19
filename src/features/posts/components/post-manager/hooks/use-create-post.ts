@@ -1,12 +1,112 @@
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
+import {
+  contentTooLargeMessage,
+  isContentTooLarge,
+} from "@/features/posts/components/post-editor/post-editor.model";
+import type {
+  ImageProblem,
+  ImportMarkdownError,
+} from "@/features/posts/utils/import-markdown";
 import { toast } from "@/lib/toast";
 import { orpc, orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
 
+// What an import answers names files and gives reasons, and comes after a wait
+// the Admin may have looked away in: it stays longer than other toasts, and a
+// long address wraps.
+const IMPORT_TOAST = {
+  duration: 12_000,
+  classNames: {
+    title: "wrap-anywhere",
+    description: "wrap-anywhere whitespace-pre-line",
+  },
+};
+
+const IMAGE_PROBLEMS: Record<ImageProblem, () => string> = {
+  TYPE_MISMATCH: m.media_invalid_type_mismatch,
+  EMPTY: m.admin_posts_import_image_empty,
+  TOO_LARGE: m.media_validation_file_too_large,
+};
+
+/** An image's address short enough for a toast, its file name still in it. */
+function imageName(src: string) {
+  if (/^data:/i.test(src)) return "data:image";
+  return src.length > 100 ? `${src.slice(0, 50)}…${src.slice(-49)}` : src;
+}
+
+/** The first few of `lines`, and how many more there are. */
+function shortList(lines: Array<string>) {
+  const rest = lines.length - 3;
+  return [
+    ...lines.slice(0, 3),
+    ...(rest > 0 ? [m.admin_posts_import_images_more({ count: rest })] : []),
+  ].join("\n");
+}
+
+function showImportError(error: ImportMarkdownError) {
+  const { reason } = error;
+  switch (reason) {
+    case "DOCUMENT_INVALID":
+      toast.error(m.admin_posts_import_invalid(), IMPORT_TOAST);
+      return;
+    case "SEVERAL_DOCUMENTS":
+      toast.error(m.admin_posts_import_several(), IMPORT_TOAST);
+      return;
+    case "IMAGE_MISSING":
+      toast.error(
+        m.admin_posts_import_image_missing({ name: imageName(error.src) }),
+        {
+          ...IMPORT_TOAST,
+          description: m.admin_posts_import_image_missing_desc(),
+        },
+      );
+      return;
+    case "IMAGE_REFUSED":
+      toast.error(
+        m.admin_posts_import_image_failed({ name: imageName(error.src) }),
+        { ...IMPORT_TOAST, description: IMAGE_PROBLEMS[error.detail]() },
+      );
+      return;
+    case "IMAGE_UPLOAD_FAILED":
+      toast.error(
+        m.admin_posts_import_image_failed({ name: imageName(error.src) }),
+        {
+          ...IMPORT_TOAST,
+          description:
+            mediaInvalidReason(error.cause) ??
+            m.admin_posts_import_image_upload_failed(),
+        },
+      );
+      return;
+    default:
+      reason satisfies never;
+  }
+}
+
+/** Why the server did not take the draft of an imported article. */
+function showImportedDraftError(error: unknown) {
+  if (isContentTooLarge(error)) {
+    toast.error(contentTooLargeMessage(error), IMPORT_TOAST);
+    return;
+  }
+  if (error instanceof ORPCError && error.code === "CONTENT_IMAGE_NOT_FOUND") {
+    const { images = [] } = (error.data ?? {}) as { images?: Array<string> };
+    toast.error(m.admin_posts_import_images_not_found(), {
+      ...IMPORT_TOAST,
+      description: shortList(images.map(imageName)),
+    });
+    return;
+  }
+  toast.error(m.admin_posts_create_failed());
+}
+
 /**
  * Creates a Post and opens it in the editor: the sidebar's compose button,
- * the command palette, the overview and the Posts list all start here.
+ * the command palette, the overview and the Posts list all start here. With
+ * files, the Post is the Markdown article among them.
  */
 export function useCreatePost() {
   const navigate = useNavigate();
@@ -25,18 +125,10 @@ export function useCreatePost() {
         window.location.origin,
       );
       if (result.error) {
-        toast.error(
-          result.error === "document"
-            ? m.admin_posts_import_invalid()
-            : m.admin_posts_import_image({
-                name: result.src.startsWith("data:")
-                  ? "data:image"
-                  : result.src.slice(0, 120),
-              }),
-        );
+        showImportError(result.error);
         return null;
       }
-      return orpcClient.posts.admin.create({ data: result.data });
+      return orpcClient.posts.admin.create({ data: result.data.post });
     },
     onSettled: (_, _error, files) => {
       if (files)
@@ -55,6 +147,9 @@ export function useCreatePost() {
         params: { id: String(post.id) },
       });
     },
-    onError: () => toast.error(m.admin_posts_create_failed()),
+    onError: (error, files) => {
+      if (files) showImportedDraftError(error);
+      else toast.error(m.admin_posts_create_failed());
+    },
   });
 }

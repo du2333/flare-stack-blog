@@ -104,8 +104,7 @@ describe("Post content as Markdown over the Admin API", () => {
       },
       "http://localhost:3000",
     );
-    if (!result.data) throw new Error("Expected a draft");
-    const id = await createPost(apiKey, result.data);
+    const id = await createPost(apiKey, unwrap(result).post);
     expect(await readPost(apiKey, id)).toMatchObject({
       title: "Example",
       contentJson: {

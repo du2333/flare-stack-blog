@@ -3,11 +3,31 @@ import {
   ACCEPTED_IMAGE_TYPES,
   MAX_FILE_SIZE,
 } from "@/features/media/media.schema";
+import {
+  importedMediaName,
+  normalizeImageType,
+} from "@/features/media/utils/media.utils";
 import { parseMarkdown } from "@/features/posts/editor/markdown/parse-markdown";
+import { err, ok, type Result } from "@/lib/errors";
 import { isPostTitleFormat, POST_TITLE_MAX_LENGTH } from "./post-fields";
 import { isPostMarkdownImage, videoOfLine } from "./post-markdown";
 
 type ImageSource = File | string;
+
+/** Why a file is refused before it is sent. */
+export type ImageProblem = "TYPE_MISMATCH" | "EMPTY" | "TOO_LARGE";
+
+/** `src` is the address of the image as the article writes it. */
+export type ImportMarkdownError =
+  | { reason: "DOCUMENT_INVALID" }
+  | { reason: "SEVERAL_DOCUMENTS" }
+  | { reason: "IMAGE_MISSING"; src: string }
+  | { reason: "IMAGE_REFUSED"; src: string; detail: ImageProblem }
+  | { reason: "IMAGE_UPLOAD_FAILED"; src: string; cause: unknown };
+
+export interface ImportedMarkdown {
+  post: { title: string; contentJson: JSONContent };
+}
 
 function* images(nodes: Array<JSONContent>): Generator<JSONContent> {
   for (const node of nodes) {
@@ -75,26 +95,36 @@ async function resolveImage(
   if (/^data:image\//i.test(src)) {
     const known = chosen.files.get(src);
     if (known) return known;
-    const blob = await (await fetch(src)).blob();
-    const image = new File([blob], `image.${blob.type.split("/")[1]}`, {
-      type: blob.type,
-    });
+    // Data that cannot be read is an image of no type, refused as one.
+    const blob = await fetch(src)
+      .then((response) => response.blob())
+      .catch(() => new Blob());
+    const type = normalizeImageType(blob.type);
+    const image = new File([blob], importedMediaName("", type), { type });
     chosen.files.set(src, image);
     return image;
   }
-  if (/^https?:/i.test(src)) return new URL(src).href;
-  if (/^[a-z][a-z\d+.-]*:/i.test(src)) return undefined;
+  if (/^[a-z][a-z\d+.-]*:/i.test(src)) {
+    return isPostMarkdownImage(src) ? new URL(src).href : undefined;
+  }
   return findLocalImage(src, chosen);
+}
+
+function imageProblem(image: File): ImageProblem | undefined {
+  if (!ACCEPTED_IMAGE_TYPES.includes(image.type)) return "TYPE_MISMATCH";
+  if (!image.size) return "EMPTY";
+  return image.size > MAX_FILE_SIZE ? "TOO_LARGE" : undefined;
 }
 
 export async function importMarkdown(
   files: Array<File>,
   upload: (source: ImageSource) => Promise<{ url: string }>,
   origin: string,
-) {
+): Promise<Result<ImportedMarkdown, ImportMarkdownError>> {
   const documents = files.filter((file) => /\.md$/i.test(file.name));
-  const [file] = documents;
-  if (documents.length !== 1) return { error: "document" } as const;
+  if (documents.length > 1) return err({ reason: "SEVERAL_DOCUMENTS" });
+  const file = documents.at(0);
+  if (!file) return err({ reason: "DOCUMENT_INVALID" });
 
   const { title: written, content } = parseMarkdown(await file.text(), {
     extractTitle: true,
@@ -109,7 +139,7 @@ export async function importMarkdown(
     title.length > POST_TITLE_MAX_LENGTH ||
     !isPostTitleFormat(title)
   ) {
-    return { error: "document" } as const;
+    return err({ reason: "DOCUMENT_INVALID" });
   }
 
   const postPath = `/${file.webkitRelativePath || file.name}`;
@@ -121,43 +151,39 @@ export async function importMarkdown(
     directory: postPath.slice(0, postPath.lastIndexOf("/")),
   };
   const pending = new Map<ImageSource, Array<JSONContent>>();
-  let src = "";
-  try {
-    // Resolve every local reference before the first write to the library.
-    for (const node of images(content)) {
-      src = node.attrs?.src ?? "";
-      if (src.startsWith("//")) {
-        // Only a page gives such an address its scheme; a stored body has none.
-        src = `https:${src}`;
-        node.attrs = { ...node.attrs, src };
-      }
-      const own = src.startsWith(`${origin}/`);
-      const path = own ? src.slice(origin.length) : src;
-      const isMedia = path.startsWith("/images/") && isPostMarkdownImage(path);
-      if (own && isMedia) continue;
-      const source = await resolveImage(src, chosen);
-      if (!source && isMedia) continue;
-      if (
-        !source ||
-        (typeof source !== "string" &&
-          (!ACCEPTED_IMAGE_TYPES.includes(source.type) ||
-            !source.size ||
-            source.size > MAX_FILE_SIZE))
-      ) {
-        return { error: "image", src } as const;
-      }
-      const group = pending.get(source) ?? [];
-      group.push(node);
-      pending.set(source, group);
+  // Resolve every local reference before the first write to the library.
+  for (const node of images(content)) {
+    let src: string = node.attrs?.src ?? "";
+    if (src.startsWith("//")) {
+      // Only a page gives such an address its scheme; a stored body has none.
+      src = `https:${src}`;
+      node.attrs = { ...node.attrs, src };
     }
-    for (const [source, nodes] of pending) {
-      src = nodes[0].attrs?.src;
+    const own = src.startsWith(`${origin}/`);
+    const path = own ? src.slice(origin.length) : src;
+    const isMedia = path.startsWith("/images/") && isPostMarkdownImage(path);
+    if (own && isMedia) continue;
+    const source = await resolveImage(src, chosen);
+    if (!source) {
+      if (isMedia) continue;
+      return err({ reason: "IMAGE_MISSING", src });
+    }
+    const detail =
+      typeof source === "string" ? undefined : imageProblem(source);
+    if (detail) return err({ reason: "IMAGE_REFUSED", src, detail });
+    const group = pending.get(source) ?? [];
+    group.push(node);
+    pending.set(source, group);
+  }
+  for (const [source, nodes] of pending) {
+    try {
       const { url } = await upload(source);
       for (const node of nodes) node.attrs = { ...node.attrs, src: url };
+    } catch (cause) {
+      const src: string = nodes[0].attrs?.src;
+      return err({ reason: "IMAGE_UPLOAD_FAILED", src, cause });
     }
-  } catch {
-    return { error: "image", src } as const;
   }
   if (!content.length) content.push({ type: "paragraph" });
-  return { data: { title, contentJson: { type: "doc", content } } };
+  return ok({ post: { title, contentJson: { type: "doc", content } } });
 }

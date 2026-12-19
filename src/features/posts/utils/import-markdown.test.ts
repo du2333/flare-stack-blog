@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { MAX_FILE_SIZE } from "@/features/media/media.schema";
 import { importMarkdown } from "./import-markdown";
 
 const origin = "https://blog.example";
@@ -34,7 +35,7 @@ describe("Markdown file import", () => {
     const send = upload();
     const result = await importMarkdown([post, image], send, origin);
     expect(send).toHaveBeenCalledExactlyOnceWith(image);
-    expect(result.data).toMatchObject({
+    expect(result.data?.post).toMatchObject({
       title: "My post",
       contentJson: {
         content: [
@@ -63,7 +64,7 @@ describe("Markdown file import", () => {
       "`![example](missing.png)`\n\n![](/images/a.png)\n\n![](https://blog.example/images/b.png)\n\n![](https://other.example/images/c.png)",
     );
     const result = await importMarkdown([post], send, origin);
-    expect(result.data?.title).toBe("Article");
+    expect(result.data?.post.title).toBe("Article");
     expect(send).toHaveBeenCalledExactlyOnceWith(
       "https://other.example/images/c.png",
     );
@@ -82,31 +83,75 @@ describe("Markdown file import", () => {
     const send = upload();
     const post = article("![](https://example.org/a.png)\n\n![](missing.png)");
     expect(await importMarkdown([post], send, origin)).toEqual({
-      error: "image",
-      src: "missing.png",
+      data: null,
+      error: { reason: "IMAGE_MISSING", src: "missing.png" },
     });
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("returns no draft when an upload fails", async () => {
-    const send = upload().mockRejectedValue(new Error("upload failed"));
-    const post = article("![](https://example.org/a.png)");
-    expect(await importMarkdown([post], send, origin)).toEqual({
-      error: "image",
-      src: "https://example.org/a.png",
+  it("returns no draft when an upload fails, and keeps why", async () => {
+    const cause = new Error("upload failed");
+    const send = upload().mockRejectedValue(cause);
+    const image = png("site/a.png");
+    const post = at("site/Article.MD", article("![](a.png)"));
+    expect(await importMarkdown([post, image], send, origin)).toEqual({
+      data: null,
+      error: { reason: "IMAGE_UPLOAD_FAILED", src: "a.png", cause },
     });
   });
 
-  it("rejects empty documents and ambiguous folders", async () => {
-    for (const files of [
-      [],
-      [article("  ")],
-      [article("one"), article("two")],
-    ]) {
-      expect(await importMarkdown(files, upload(), origin)).toEqual({
-        error: "document",
+  it.each([
+    ["TYPE_MISMATCH", new File(["x"], "a.bmp", { type: "image/bmp" })],
+    ["EMPTY", new File([], "a.png", { type: "image/png" })],
+    [
+      "TOO_LARGE",
+      new File([new Uint8Array(MAX_FILE_SIZE + 1)], "a.png", {
+        type: "image/png",
+      }),
+    ],
+  ])(
+    "says a local image is refused before uploading: %s",
+    async (detail, image) => {
+      const send = upload();
+      const post = article(`![](${image.name})`);
+      expect(await importMarkdown([post, image], send, origin)).toEqual({
+        data: null,
+        error: { reason: "IMAGE_REFUSED", src: image.name, detail },
       });
-    }
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses an embedded image that cannot be read", async () => {
+    const src = "data:image/png;base64,%%%";
+    expect(
+      await importMarkdown([article(`![](${src})`)], upload(), origin),
+    ).toEqual({
+      data: null,
+      error: { reason: "IMAGE_REFUSED", src, detail: "TYPE_MISMATCH" },
+    });
+  });
+
+  it.each(["", ";charset=utf-8"])(
+    "names an embedded SVG image.svg (parameters: %j)",
+    async (parameters) => {
+      const send = upload();
+      const src = `data:image/svg+xml${parameters},%3Csvg/%3E`;
+      await importMarkdown([article(`![](${src})`)], send, origin);
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ name: "image.svg", type: "image/svg+xml" }),
+      );
+    },
+  );
+
+  it("tells several articles in a folder from no usable article", async () => {
+    const reason = async (files: Array<File>) =>
+      (await importMarkdown(files, upload(), origin)).error?.reason;
+    expect(await reason([])).toBe("DOCUMENT_INVALID");
+    expect(await reason([article("  ")])).toBe("DOCUMENT_INVALID");
+    expect(await reason([article("one"), article("two")])).toBe(
+      "SEVERAL_DOCUMENTS",
+    );
   });
 
   it.each([
@@ -126,7 +171,7 @@ describe("Markdown file import", () => {
         const text = ["---", "date: 2024-01-01", line, "tags: [a]", "---"];
         const post = article(`\uFEFF${[...text, "", "Body"].join(eol)}`);
         const result = await importMarkdown([post], upload(), origin);
-        expect(result.data).toEqual({
+        expect(result.data?.post).toEqual({
           title,
           contentJson: {
             type: "doc",
@@ -155,14 +200,14 @@ describe("Markdown file import", () => {
     async (line) => {
       const post = article(`---\n${line}\n---\nBody`);
       const result = await importMarkdown([post], upload(), origin);
-      expect(result.data?.title).toBe("Article");
+      expect(result.data?.post.title).toBe("Article");
     },
   );
 
   it("prefers a leading H1 to the front matter title", async () => {
     const post = article("---\ntitle: Front\n---\n# Heading\n\nBody");
     const result = await importMarkdown([post], upload(), origin);
-    expect(result.data?.title).toBe("Heading");
+    expect(result.data?.post.title).toBe("Heading");
   });
 
   it.each([
@@ -194,8 +239,8 @@ describe("Markdown file import", () => {
       // Two files could be meant, so neither is.
       const files = [post, png("site/x/img/a.png"), png("site/y/img/a.png")];
       expect(await importMarkdown(files, send, origin)).toEqual({
-        error: "image",
-        src,
+        data: null,
+        error: { reason: "IMAGE_MISSING", src },
       });
       expect(send).not.toHaveBeenCalled();
     }
