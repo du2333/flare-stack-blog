@@ -15,9 +15,16 @@ function at(path: string, file: File) {
   return file;
 }
 
+/** An image at `path` whose contents are that path, to tell which was sent. */
 function png(path: string) {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  return at(path, new File(["png"], name, { type: "image/png" }));
+  return at(path, new File([path], name, { type: "image/png" }));
+}
+
+/** The contents of the images `send` was given. */
+function sentContents(send: ReturnType<typeof upload>) {
+  const calls = send.mock.calls as unknown as Array<[File]>;
+  return Promise.all(calls.map(([file]) => file.text()));
 }
 
 describe("Markdown file import", () => {
@@ -25,16 +32,13 @@ describe("Markdown file import", () => {
     const post = article(
       "---\r\nlayout: post\r\n---\r\n# My **post**\n\n## Section\n\n![first](../img/a%20b.png)\n\n> ![second][ref]\n\n[ref]: ../img/a%20b.png",
     );
-    const image = new File(["png"], "a b.png", { type: "image/png" });
     Object.defineProperty(post, "webkitRelativePath", {
       value: "root/docs/Article.MD",
     });
-    Object.defineProperty(image, "webkitRelativePath", {
-      value: "root/img/a b.png",
-    });
+    const image = png("root/img/a b.png");
     const send = upload();
     const result = await importMarkdown([post, image], send, origin);
-    expect(send).toHaveBeenCalledExactlyOnceWith(image);
+    expect(await sentContents(send)).toEqual(["root/img/a b.png"]);
     expect(result.data?.post).toMatchObject({
       title: "My post",
       contentJson: {
@@ -236,20 +240,29 @@ describe("Markdown file import", () => {
     ["Hugo's static folder", "site/static/images/a.png", "/images/a.png"],
   ])("finds a root path in %s", async (_, path, src) => {
     const post = at("site/source/_posts/Article.MD", article(`![](${src})`));
-    const image = png(path);
     const send = upload();
-    await importMarkdown([post, image, png("site/other/b.png")], send, origin);
-    expect(send).toHaveBeenCalledOnce();
-    expect(send).toHaveBeenCalledWith(image);
+    const files = [post, png(path), png("site/other/b.png")];
+    await importMarkdown(files, send, origin);
+    expect(await sentContents(send)).toEqual([path]);
   });
 
   it("prefers the file at the chosen folder's root to one deeper", async () => {
     const post = at("site/Article.MD", article("![](/a.png)"));
-    const image = png("site/a.png");
     const send = upload();
-    await importMarkdown([post, png("site/old/a.png"), image], send, origin);
-    expect(send.mock.calls).toEqual([[image]]);
-    expect((send.mock.calls as Array<Array<unknown>>)[0][0]).toBe(image);
+    const files = [post, png("site/old/a.png"), png("site/a.png")];
+    await importMarkdown(files, send, origin);
+    expect(await sentContents(send)).toEqual(["site/a.png"]);
+  });
+
+  it("sends an image from a folder under its own file name", async () => {
+    const send = upload();
+    const post = at("site/Article.MD", article("![](assets/chart.png)"));
+    await importMarkdown([post, png("site/assets/chart.png")], send, origin);
+    const [sent] = (send.mock.calls as unknown as Array<[File]>)[0];
+    // A browser puts this path, not the name, in the form it sends.
+    expect(sent.webkitRelativePath).toBeFalsy();
+    expect(sent).toMatchObject({ name: "chart.png", type: "image/png" });
+    expect(await sent.text()).toBe("site/assets/chart.png");
   });
 
   it("names a root path that is in neither the folder nor the media library", async () => {

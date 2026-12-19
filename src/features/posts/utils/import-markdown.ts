@@ -117,6 +117,16 @@ async function resolveImage(
   return findLocalImage(src, chosen);
 }
 
+/**
+ * `file` without its path in the chosen folder, which a browser would send as
+ * the file's name.
+ */
+function withoutFolder(file: File) {
+  return file.webkitRelativePath
+    ? new File([file], file.name, { type: file.type })
+    : file;
+}
+
 function imageProblem(image: File): ImageProblem | undefined {
   if (!ACCEPTED_IMAGE_TYPES.includes(image.type)) return "TYPE_MISMATCH";
   if (!image.size) return "EMPTY";
@@ -185,7 +195,9 @@ export async function importMarkdown(
   const unsavedImages: Array<UnsavedImage> = [];
   for (const [source, nodes] of pending) {
     try {
-      const { url } = await upload(source);
+      const { url } = await upload(
+        typeof source === "string" ? source : withoutFolder(source),
+      );
       for (const node of nodes) node.attrs = { ...node.attrs, src: url };
     } catch (cause) {
       const src: string = nodes[0].attrs?.src;
