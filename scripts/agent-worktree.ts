@@ -6,9 +6,11 @@
  * Installs dependencies (through scripts/heavy.sh) and fails when that left a
  * nested copy of a package that must be single (check-single-packages.ts),
  * copies the sample data from
- * `<git common dir>/sample-data/.wrangler` into `./.wrangler`, and writes
- * `./.dev.vars` from the main checkout's with BETTER_AUTH_URL for that port.
- * It reads the main checkout and never writes there.
+ * `<git common dir>/sample-data/.wrangler` into `./.wrangler`, applies the
+ * migrations the local database lacks (the snapshot is older than this
+ * branch's `migrations/`, and a page that reads a missing table answers 500),
+ * and writes `./.dev.vars` from the main checkout's with BETTER_AUTH_URL for
+ * that port. It reads the main checkout and never writes there.
  */
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,6 +34,19 @@ export function mainCheckoutOf(porcelain: string) {
     .split("\n")
     .find((line) => line.startsWith("worktree "));
   return first ? first.slice("worktree ".length) : undefined;
+}
+
+/**
+ * How to run `scripts/migrate-local.ts` for the worktree at `here`: it reads
+ * `.wrangler` and `migrations/` by relative path, so it must run with the
+ * worktree as its working directory, not the caller's.
+ */
+export function migrateLocalCommand(here: string) {
+  return {
+    command: "bun",
+    args: [path.join(here, "scripts", "migrate-local.ts")],
+    cwd: here,
+  };
 }
 
 function git(...args: Array<string>) {
@@ -94,6 +109,20 @@ function main() {
   } else {
     cpSync(sample, path.join(here, ".wrangler"), { recursive: true });
     console.log("copied the sample data to .wrangler");
+  }
+
+  // Also for a kept .wrangler: it is as old as the branch it was made on. The
+  // script exits 0 once every file in migrations/ is recorded, so this is a
+  // no-op on a current database.
+  const migrate = migrateLocalCommand(here);
+  const migrated = spawnSync(migrate.command, migrate.args, {
+    cwd: migrate.cwd,
+    stdio: "inherit",
+  });
+  if (migrated.status !== 0) {
+    fail(
+      "applying the local migrations failed; fix the cause and run it again, .wrangler is kept",
+    );
   }
 
   writeFileSync(

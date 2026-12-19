@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mainCheckoutOf, withAuthUrl } from "./agent-worktree.ts";
+import {
+  mainCheckoutOf,
+  migrateLocalCommand,
+  withAuthUrl,
+} from "./agent-worktree.ts";
 
 describe("withAuthUrl", () => {
   it("replaces the existing line and leaves the rest alone", () => {
@@ -21,5 +25,15 @@ describe("mainCheckoutOf", () => {
     const porcelain =
       "worktree /repo\nHEAD abc\nbranch refs/heads/dev\n\nworktree /repo/.claude/worktrees/a\nHEAD def\n";
     expect(mainCheckoutOf(porcelain)).toBe("/repo");
+  });
+});
+
+describe("migrateLocalCommand", () => {
+  it("runs the script of the worktree from the worktree, which it reads by relative path", () => {
+    expect(migrateLocalCommand("/repo/.claude/worktrees/a")).toEqual({
+      command: "bun",
+      args: ["/repo/.claude/worktrees/a/scripts/migrate-local.ts"],
+      cwd: "/repo/.claude/worktrees/a",
+    });
   });
 });

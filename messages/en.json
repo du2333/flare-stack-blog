@@ -539,6 +539,8 @@
   "admin_posts_import_open": "Open draft",
   "admin_posts_import_invalid": "Choose one non-empty .md file with a valid title.",
   "admin_posts_import_several": "The folder has more than one .md file. Only one post can be imported at a time.",
+  "admin_posts_import_not_utf8": "Import failed: the file is not UTF-8 encoded",
+  "admin_posts_import_not_utf8_desc": "Save the file as UTF-8 in an editor, then import it again.",
   "admin_posts_import_image_missing": "\"{name}\" is not among the chosen files",
   "admin_posts_import_image_missing_desc": "To import a post with local images, choose the folder that holds both.",
   "admin_posts_import_image_failed": "Import failed: \"{name}\" could not be saved to the media library",
