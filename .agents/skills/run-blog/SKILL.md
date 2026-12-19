@@ -16,12 +16,12 @@ Installs, `bun run check`, tests and screenshot runs go through `bun run heavy -
 Port 3000 is the main checkout's. A git worktree serves on a port of its own, `<port>` below:
 
 ```bash
-bun run worktree:setup --port <port>   # worktree only: install, sample data, .dev.vars
+bun run worktree:setup --port <port>   # worktree only: install, sample data (with pending migrations applied), .dev.vars
 bunx vite dev --port <port> --strictPort > <scratch>/dev.log 2>&1 &   # background
 timeout 120 bash -c 'until curl -sf -o /dev/null http://localhost:<port>; do sleep 2; done'
 ```
 
-Stop it with `lsof -ti:<port> -sTCP:LISTEN | xargs -r kill`. After pulling or merging, `bun run db:migrate:local` applies pending migrations to the local database and exits.
+Stop it with `lsof -ti:<port> -sTCP:LISTEN | xargs -r kill`. `worktree:setup` already applies the migrations the sample data lacks; after pulling or merging later, `bun run db:migrate:local` applies pending ones to the local database and exits.
 
 Keep one branch checked out under a running server. Switching branches under it hung the server and left a stale message runtime, and the Vite error overlay then showed up in baseline screenshots. To compare two branches, serve each from its own worktree on its own port, shoot both, then `shots compare`.
 

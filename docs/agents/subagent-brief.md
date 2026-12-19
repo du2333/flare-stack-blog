@@ -25,7 +25,7 @@ Run tickets that do not block each other in parallel, each with `isolation: "wor
 
 Copy into every brief and fill the `<…>`:
 
-- **Start**: `git merge --ff-only <integration branch>`, confirm `git log --oneline -1` shows `<sha>`, switch to `ticket/<number>-<slug>`, then `bun run worktree:setup --port <port>` (dependencies, sample data, `.dev.vars`).
+- **Start**: `git merge --ff-only <integration branch>`, confirm `git log --oneline -1` shows `<sha>`, switch to `ticket/<number>-<slug>`, then `bun run worktree:setup --port <port>` (dependencies, sample data with pending migrations applied, `.dev.vars`).
 - **Read**: `gh issue view <ticket>` (the acceptance list you are measured against) and `gh issue view <spec>`; `AGENTS.md`; `<docs and files for this ticket>`; the `run-blog` skill for the local app and screenshots.
 - **Yours / not yours**: `<files this ticket owns>`; do not touch `<files other tickets own>`. If a shared piece lacks something, report it instead of changing it.
 - **Evidence**: only this ticket's acceptance items, through `bun run shots`: the pages it changes at 1440, 820 and 390, light and dark, plus the states it adds. Sheets go to `<scratchpad>/t<number>/`. Look at them and fix what is wrong, at most two rounds. A ticket that touches auth, the session, toasts, navigation, loading states or the Admin shell also shows `bun run shots flows` green, with `--only` for the flows it bears on.
