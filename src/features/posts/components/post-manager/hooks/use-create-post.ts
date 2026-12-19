@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
 import {
   contentTooLargeMessage,
@@ -132,14 +132,19 @@ function showUnsavedImages(images: Array<UnsavedImage>) {
 /**
  * Creates a Post and opens it in the editor: the sidebar's compose button,
  * the command palette, the overview and the Posts list all start here. With
- * files, the Post is the Markdown article among them.
+ * files, the Post is the Markdown article among them, and it opens only if the
+ * Admin is still on the Posts list.
  */
 export function useCreatePost() {
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (files: Array<File> | void) => {
-      if (!files) return orpcClient.posts.admin.create();
+      if (!files) {
+        const { id } = await orpcClient.posts.admin.create();
+        return { id, importedTitle: null };
+      }
       const { importMarkdown } =
         await import("@/features/posts/utils/import-markdown");
       const result = await importMarkdown(
@@ -155,9 +160,9 @@ export function useCreatePost() {
         return null;
       }
       const { post, unsavedImages } = result.data;
-      const created = await orpcClient.posts.admin.create({ data: post });
+      const { id } = await orpcClient.posts.admin.create({ data: post });
       showUnsavedImages(unsavedImages);
-      return created;
+      return { id, importedTitle: post.title };
     },
     onSettled: (_, _error, files) => {
       if (files)
@@ -171,9 +176,24 @@ export function useCreatePost() {
       void queryClient.invalidateQueries({
         queryKey: orpc.dashboard.overview.key(),
       });
-      void navigate({
-        to: "/admin/posts/edit/$id",
-        params: { id: String(post.id) },
+      const open = () =>
+        void navigate({
+          to: "/admin/posts/edit/$id",
+          params: { id: String(post.id) },
+        });
+      // An import can take a while; an Admin who went on to another page is not
+      // pulled off it.
+      const { pathname } = router.state.location;
+      if (
+        post.importedTitle === null ||
+        pathname.replace(/\/$/, "") === "/admin/posts"
+      ) {
+        open();
+        return;
+      }
+      toast.success(m.admin_posts_import_done({ title: post.importedTitle }), {
+        ...IMPORT_TOAST,
+        action: { label: m.admin_posts_import_open(), onClick: open },
       });
     },
     onError: (error, files) => {

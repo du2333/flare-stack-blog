@@ -10,8 +10,14 @@ import { toast } from "@/lib/toast";
 import { m } from "@/paraglide/messages";
 import { useCreatePost } from "./use-create-post";
 
-const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+const { navigate, location } = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  location: { pathname: "" },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+  useRouter: () => ({ state: { location } }),
+}));
 vi.mock("@/lib/orpc", () => ({
   orpcClient: {
     posts: { admin: { create: vi.fn() } },
@@ -35,6 +41,7 @@ type Created = Awaited<ReturnType<typeof create>>;
 type Media = Awaited<ReturnType<typeof upload>>;
 
 beforeEach(() => {
+  location.pathname = "/admin/posts";
   create.mockResolvedValue({ id: 7 } as Created);
   upload.mockResolvedValue({ url: "/images/saved.png" } as Media);
   importFromUrl.mockResolvedValue({ url: "/images/saved.png" } as Media);
@@ -255,13 +262,42 @@ describe("remote images that could not be saved", () => {
   });
 });
 
-it("creates an empty post and opens it", async () => {
+const EDITOR = { to: "/admin/posts/edit/$id", params: { id: "7" } };
+
+describe("where a finished import leaves the Admin", () => {
+  it("opens the draft on the Posts list", async () => {
+    await run([article("Body")]);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(EDITOR);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("offers the draft on the page the Admin went to meanwhile", async () => {
+    create.mockImplementation(async () => {
+      location.pathname = "/admin/posts/edit/3";
+      return { id: 7 } as Created;
+    });
+    await run([article("# Title\n\nBody")]);
+    expect(create).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+
+    expect(toast.success).toHaveBeenCalledOnce();
+    const [title, options] = vi.mocked(toast.success).mock.calls[0];
+    expect(title).toBe(m.admin_posts_import_done({ title: "Title" }));
+    const action = options?.action as {
+      label: string;
+      onClick: (event: unknown) => void;
+    };
+    expect(action.label).toBe(m.admin_posts_import_open());
+    action.onClick({});
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(EDITOR);
+  });
+});
+
+it("creates an empty post and opens it from any page", async () => {
+  location.pathname = "/admin/comments";
   await run();
   expect(create).toHaveBeenCalledExactlyOnceWith();
-  expect(navigate).toHaveBeenCalledExactlyOnceWith({
-    to: "/admin/posts/edit/$id",
-    params: { id: "7" },
-  });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(EDITOR);
 });
 
 it("says an empty post could not be created", async () => {

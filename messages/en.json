@@ -535,6 +535,8 @@
   "admin_posts_import": "Import Markdown",
   "admin_posts_import_file": "Choose a .md file",
   "admin_posts_import_folder": "Choose a folder with one .md file and its images",
+  "admin_posts_import_done": "Imported \"{title}\" as a draft",
+  "admin_posts_import_open": "Open draft",
   "admin_posts_import_invalid": "Choose one non-empty .md file with a valid title.",
   "admin_posts_import_several": "The folder has more than one .md file. Only one post can be imported at a time.",
   "admin_posts_import_image_missing": "\"{name}\" is not among the chosen files",

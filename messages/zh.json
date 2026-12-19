@@ -526,6 +526,8 @@
   "admin_posts_import": "导入 Markdown",
   "admin_posts_import_file": "选择 .md 文件",
   "admin_posts_import_folder": "选择包含一篇 .md 文章及其图片的文件夹",
+  "admin_posts_import_done": "已将「{title}」导入为草稿",
+  "admin_posts_import_open": "打开草稿",
   "admin_posts_import_invalid": "请选择一篇内容非空、标题有效的 .md 文章。",
   "admin_posts_import_several": "所选文件夹中有多个 .md 文件，每次只能导入一篇文章。",
   "admin_posts_import_image_missing": "所选文件中没有图片「{name}」",
