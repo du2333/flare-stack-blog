@@ -119,7 +119,11 @@ function main() {
     cwd: migrate.cwd,
     stdio: "inherit",
   });
-  if (migrated.status !== 0) fail("applying the local migrations failed");
+  if (migrated.status !== 0) {
+    fail(
+      "applying the local migrations failed; fix the cause and run it again, .wrangler is kept",
+    );
+  }
 
   writeFileSync(
     path.join(here, ".dev.vars"),
