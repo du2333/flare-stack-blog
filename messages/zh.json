@@ -530,6 +530,8 @@
   "admin_posts_import_open": "打开草稿",
   "admin_posts_import_invalid": "请选择一篇内容非空、标题有效的 .md 文章。",
   "admin_posts_import_several": "所选文件夹中有多个 .md 文件，每次只能导入一篇文章。",
+  "admin_posts_import_not_utf8": "导入失败：文件不是 UTF-8 编码",
+  "admin_posts_import_not_utf8_desc": "请在编辑器中将文件另存为 UTF-8 编码，再重新导入。",
   "admin_posts_import_image_missing": "所选文件中没有图片「{name}」",
   "admin_posts_import_image_missing_desc": "导入含本地图片的文章时，请选择包含文章和图片的文件夹。",
   "admin_posts_import_image_failed": "导入失败：图片「{name}」无法存入媒体库",

@@ -202,6 +202,17 @@ describe("why an import failed", () => {
     expect(shownError()[0]).toBe(m.admin_posts_import_invalid());
   });
 
+  it("says a file that is not UTF-8 was refused, and what to do", async () => {
+    const gbk = new File([new Uint8Array([0xd6, 0xd0, 0xce, 0xc4])], "a.md");
+    await run([gbk]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_not_utf8(),
+      m.admin_posts_import_not_utf8_desc(),
+    ]);
+    expect(create).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
   it("asks to try again when the draft failed for no known reason", async () => {
     create.mockRejectedValue(new TypeError("Failed to fetch"));
     await run([article("Body")]);

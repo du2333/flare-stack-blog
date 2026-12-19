@@ -25,6 +25,7 @@ export type ImageProblem = Extract<
 export type ImportMarkdownError =
   | { reason: "DOCUMENT_INVALID" }
   | { reason: "SEVERAL_DOCUMENTS" }
+  | { reason: "DOCUMENT_NOT_UTF8" }
   | { reason: "IMAGE_MISSING"; src: string }
   | { reason: "IMAGE_REFUSED"; src: string; detail: ImageProblem }
   | { reason: "IMAGE_UPLOAD_FAILED"; src: string; cause: unknown };
@@ -153,7 +154,18 @@ export async function importMarkdown(
   const file = documents.at(0);
   if (!file) return err({ reason: "DOCUMENT_INVALID" });
 
-  const { title: written, content } = parseMarkdown(await file.text(), {
+  // `file.text()` would turn each byte that is not UTF-8 into U+FFFD and give a
+  // garbled draft; a leading byte order mark is dropped by the decoder.
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(
+      await file.arrayBuffer(),
+    );
+  } catch {
+    return err({ reason: "DOCUMENT_NOT_UTF8" });
+  }
+
+  const { title: written, content } = parseMarkdown(text, {
     extractTitle: true,
     acceptsImage: () => true,
     headings: "keep",

@@ -178,6 +178,60 @@ describe("Markdown file import", () => {
     );
   });
 
+  describe("a document that is not UTF-8", () => {
+    // "# 中文标题" saved as GBK: the bytes are not valid UTF-8.
+    const gbk = new Uint8Array([
+      0x23, 0x20, 0xd6, 0xd0, 0xce, 0xc4, 0xb1, 0xea, 0xcc, 0xe2, 0x0a, 0x0a,
+      0xd5, 0xfd, 0xce, 0xc4, 0x0a,
+    ]);
+    const bytes = (data: Uint8Array<ArrayBuffer>) => new File([data], "gbk.md");
+
+    it("is refused before any image is sent", async () => {
+      const send = upload();
+      const withImage = new Uint8Array([
+        ...gbk,
+        ...new TextEncoder().encode("\n![](https://a.example/a.png)\n"),
+      ]);
+      const result = await importMarkdown([bytes(withImage)], send, origin);
+      expect(result.error).toEqual({ reason: "DOCUMENT_NOT_UTF8" });
+      expect(result.data).toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("is judged after the number of articles", async () => {
+      const reason = async (files: Array<File>) =>
+        (await importMarkdown(files, upload(), origin)).error?.reason;
+      expect(await reason([bytes(gbk), article("two")])).toBe(
+        "SEVERAL_DOCUMENTS",
+      );
+      expect(await reason([new File([gbk], "gbk.txt")])).toBe(
+        "DOCUMENT_INVALID",
+      );
+    });
+
+    it("takes a UTF-8 byte order mark off the title and the body", async () => {
+      const text = new TextEncoder().encode("# 中文标题\n\n正文");
+      const file = bytes(new Uint8Array([0xef, 0xbb, 0xbf, ...text]));
+      const result = await importMarkdown([file], upload(), origin);
+      expect(result.data?.post.title).toBe("中文标题");
+      expect(JSON.stringify(result.data?.post.contentJson)).not.toContain(
+        "\uFEFF",
+      );
+      expect(result.data?.post.contentJson.content?.[0]).toMatchObject({
+        content: [{ text: "正文" }],
+      });
+    });
+
+    it("leaves UTF-8 without a mark as it is", async () => {
+      const result = await importMarkdown(
+        [bytes(new TextEncoder().encode("# 中文标题\n\n正文 ✓"))],
+        upload(),
+        origin,
+      );
+      expect(result.data?.post.title).toBe("中文标题");
+    });
+  });
+
   it.each([
     ["plain", "title: Hello world", "Hello world"],
     ["a trailing comment", "title: C# notes # draft", "C# notes"],

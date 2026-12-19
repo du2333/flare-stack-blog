@@ -61,6 +61,12 @@ function showImportError(error: ImportMarkdownError) {
     case "SEVERAL_DOCUMENTS":
       toast.error(m.admin_posts_import_several(), IMPORT_TOAST);
       return;
+    case "DOCUMENT_NOT_UTF8":
+      toast.error(m.admin_posts_import_not_utf8(), {
+        ...IMPORT_TOAST,
+        description: m.admin_posts_import_not_utf8_desc(),
+      });
+      return;
     case "IMAGE_MISSING":
       toast.error(
         m.admin_posts_import_image_missing({ name: imageName(error.src) }),
