@@ -545,6 +545,7 @@
   "admin_posts_import_image_empty": "The file is empty",
   "admin_posts_import_image_upload_failed": "The upload did not finish. Please try again.",
   "admin_posts_import_images_not_found": "Import failed: the post shows images the media library doesn't have",
+  "admin_posts_import_links_invalid": "Import failed: the post has links that are not supported",
   "admin_posts_import_unsaved": [
     {
       "declarations": ["input count", "local formattedCountEn = count: number"],

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import {
   ACCEPTED_IMAGE_TYPES,
   MAX_FILE_SIZE,
+  type MediaInvalidDetail,
 } from "@/features/media/media.schema";
 import {
   importedMediaName,
@@ -15,7 +16,10 @@ import { isPostMarkdownImage, videoOfLine } from "./post-markdown";
 type ImageSource = File | string;
 
 /** Why a file is refused before it is sent. */
-export type ImageProblem = "TYPE_MISMATCH" | "EMPTY" | "TOO_LARGE";
+export type ImageProblem = Extract<
+  MediaInvalidDetail,
+  "TYPE_MISMATCH" | "EMPTY" | "TOO_LARGE"
+>;
 
 /** `src` is the address of the image as the article writes it. */
 export type ImportMarkdownError =
@@ -67,6 +71,8 @@ function decodePath(path: string) {
 /** The chosen files by path, and where the post's own paths start from. */
 interface ChosenFiles {
   files: Map<string, File>;
+  /** The embedded images read so far, by address, each to be sent once. */
+  embedded: Map<string, File>;
   /** The chosen folder; empty when files were chosen. */
   root: string;
   /** The folder the post is in. */
@@ -74,10 +80,14 @@ interface ChosenFiles {
 }
 
 function findLocalImage(src: string, { files, root, directory }: ChosenFiles) {
-  const written = src.replaceAll("\\", "/").replace(/[?#].*$/, "");
+  const written = src.replaceAll("\\", "/");
   const rooted = written.startsWith("/");
-  // A file can also be named as its path is written, escapes and all.
-  const paths = [decodePath(written), written];
+  // A `?` or `#` may be part of the file's name (`c#.png`) or start a query or
+  // fragment, and a file can be named as its path is written, escapes and all.
+  const paths = [written, written.replace(/[?#].*$/, "")].flatMap((path) => [
+    decodePath(path),
+    path,
+  ]);
   for (const path of paths) {
     const file = files.get(
       normalizePath(`${rooted ? root : directory}/${path}`),
@@ -100,7 +110,7 @@ async function resolveImage(
   chosen: ChosenFiles,
 ): Promise<ImageSource | undefined> {
   if (/^data:image\//i.test(src)) {
-    const known = chosen.files.get(src);
+    const known = chosen.embedded.get(src);
     if (known) return known;
     // Data that cannot be read is an image of no type, refused as one.
     const blob = await fetch(src)
@@ -108,7 +118,7 @@ async function resolveImage(
       .catch(() => new Blob());
     const type = normalizeImageType(blob.type);
     const image = new File([blob], importedMediaName("", type), { type });
-    chosen.files.set(src, image);
+    chosen.embedded.set(src, image);
     return image;
   }
   if (/^[a-z][a-z\d+.-]*:/i.test(src)) {
@@ -161,6 +171,7 @@ export async function importMarkdown(
 
   const postPath = `/${file.webkitRelativePath || file.name}`;
   const chosen: ChosenFiles = {
+    embedded: new Map(),
     files: new Map(
       files.map((item) => [`/${item.webkitRelativePath || item.name}`, item]),
     ),

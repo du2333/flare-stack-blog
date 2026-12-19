@@ -60,13 +60,17 @@ function refusal(code: string, data?: unknown) {
   return new ORPCError(code, { defined: true, status: 400, data });
 }
 
-/** Runs the mutation as the Posts list does; without files it is a new post. */
-async function run(files?: Array<File>) {
+function renderCreate() {
   const queryClient = new QueryClient();
-  const { result } = renderHook(() => useCreatePost(), {
+  return renderHook(() => useCreatePost(), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: queryClient }, children),
   });
+}
+
+/** Runs the mutation as the Posts list does; without files it is a new post. */
+async function run(files?: Array<File>) {
+  const { result } = renderCreate();
   await act(() => result.current.mutateAsync(files).catch(() => undefined));
 }
 
@@ -171,6 +175,22 @@ describe("why an import failed", () => {
       [
         ...images.slice(0, 3),
         m.admin_posts_import_images_more({ count: 2 }),
+      ].join("\n"),
+    ]);
+  });
+
+  it("names the links a post cannot have", async () => {
+    const long = `obsidian://open?${"x".repeat(200)}`;
+    const links = ["file:///a", long, "data:text/html,c", "javascript:d"];
+    create.mockRejectedValue(refusal("CONTENT_LINK_INVALID", { links }));
+    await run([article("Body")]);
+    expect(shownError()).toEqual([
+      m.admin_posts_import_links_invalid(),
+      [
+        "file:///a",
+        `${long.slice(0, 50)}…${long.slice(-49)}`,
+        "data:text/html,c",
+        m.admin_posts_import_images_more({ count: 1 }),
       ].join("\n"),
     ]);
   });
@@ -291,6 +311,30 @@ describe("where a finished import leaves the Admin", () => {
     action.onClick({});
     expect(navigate).toHaveBeenCalledExactlyOnceWith(EDITOR);
   });
+});
+
+it("offers the draft after the Posts list itself is gone", async () => {
+  let finish = (_: Created) => {};
+  create.mockReturnValue(
+    new Promise<Created>((resolve) => {
+      finish = resolve;
+    }) as ReturnType<typeof create>,
+  );
+  const { result, unmount } = renderCreate();
+  let running: Promise<unknown> | undefined;
+  act(() => {
+    running = result.current.mutateAsync([article("Body")]);
+  });
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  location.pathname = "/admin/comments";
+  unmount();
+  finish({ id: 7 } as Created);
+  await running;
+  expect(navigate).not.toHaveBeenCalled();
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+    m.admin_posts_import_done({ title: "post" }),
+    expect.objectContaining({ action: expect.anything() }),
+  );
 });
 
 it("creates an empty post and opens it from any page", async () => {

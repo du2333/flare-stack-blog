@@ -32,10 +32,15 @@ const IMAGE_PROBLEMS: Record<ImageProblem, () => string> = {
   TOO_LARGE: m.media_validation_file_too_large,
 };
 
-/** An image's address short enough for a toast, its file name still in it. */
+/** An address short enough for a toast, with its end, the file name, kept. */
+function shortAddress(address: string) {
+  return address.length > 100
+    ? `${address.slice(0, 50)}…${address.slice(-49)}`
+    : address;
+}
+
 function imageName(src: string) {
-  if (/^data:/i.test(src)) return "data:image";
-  return src.length > 100 ? `${src.slice(0, 50)}…${src.slice(-49)}` : src;
+  return /^data:/i.test(src) ? "data:image" : shortAddress(src);
 }
 
 /** The first few of `lines`, and how many more there are. */
@@ -98,6 +103,14 @@ function showImportedDraftError(error: unknown) {
     toast.error(m.admin_posts_import_images_not_found(), {
       ...IMPORT_TOAST,
       description: shortList(images.map(imageName)),
+    });
+    return;
+  }
+  if (error instanceof ORPCError && error.code === "CONTENT_LINK_INVALID") {
+    const { links = [] } = (error.data ?? {}) as { links?: Array<string> };
+    toast.error(m.admin_posts_import_links_invalid(), {
+      ...IMPORT_TOAST,
+      description: shortList(links.map(shortAddress)),
     });
     return;
   }

@@ -254,6 +254,52 @@ describe("Markdown file import", () => {
     expect(await sentContents(send)).toEqual(["site/a.png"]);
   });
 
+  it.each([
+    ["c#.png", "c#.png"],
+    ["what?.png", "what?.png"],
+    ["a%20#1.png", "a #1.png"],
+    ["a.png?v=1", "a.png"],
+    ["a.png#x", "a.png"],
+  ])("finds the image %s stored as %s in a folder", async (src, name) => {
+    for (const address of [src, `/img/${src}`]) {
+      const send = upload();
+      const post = at("site/img/Article.MD", article(`![](${address})`));
+      await importMarkdown([post, png(`site/img/${name}`)], send, origin);
+      expect(await sentContents(send)).toEqual([`site/img/${name}`]);
+    }
+  });
+
+  it("prefers the address as written to the one without its query", async () => {
+    const send = upload();
+    const post = at("site/Article.MD", article("![](a.png#x.png)"));
+    const files = [post, png("site/a.png"), png("site/a.png#x.png")];
+    await importMarkdown(files, send, origin);
+    expect(await sentContents(send)).toEqual(["site/a.png#x.png"]);
+  });
+
+  it("does not take an embedded image for a file at a root path", async () => {
+    const send = upload();
+    const embedded = "data:image/svg+xml,%3Csvg/%3E/img/a.png";
+    const post = at(
+      "site/Article.MD",
+      article(`![](${embedded})\n\n![](/img/a.png)`),
+    );
+    expect(await importMarkdown([post], send, origin)).toEqual({
+      data: null,
+      error: { reason: "IMAGE_MISSING", src: "/img/a.png" },
+    });
+  });
+
+  it("leaves a media library image that is not in the folder as it is", async () => {
+    const send = upload();
+    const src = "/images/existing.png";
+    const post = at("site/Article.MD", article(`![](${src})`));
+    const files = [post, png("site/images/other.png")];
+    const { data } = await importMarkdown(files, send, origin);
+    expect(data?.post.contentJson.content).toMatchObject([{ attrs: { src } }]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("sends an image from a folder under its own file name", async () => {
     const send = upload();
     const post = at("site/Article.MD", article("![](assets/chart.png)"));

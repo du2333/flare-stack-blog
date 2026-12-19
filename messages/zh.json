@@ -536,6 +536,7 @@
   "admin_posts_import_image_empty": "文件内容为空",
   "admin_posts_import_image_upload_failed": "上传未完成，请重试。",
   "admin_posts_import_images_not_found": "导入失败：媒体库中没有正文引用的图片",
+  "admin_posts_import_links_invalid": "导入失败：正文含有不支持的链接",
   "admin_posts_import_unsaved": "{count} 张图片未存入媒体库，正文保留其原地址",
   "admin_posts_import_unsaved_image": "「{name}」：{reason}",
   "admin_posts_import_unsaved_download": "无法下载",
