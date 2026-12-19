@@ -25,8 +25,15 @@ export type ImportMarkdownError =
   | { reason: "IMAGE_REFUSED"; src: string; detail: ImageProblem }
   | { reason: "IMAGE_UPLOAD_FAILED"; src: string; cause: unknown };
 
+export interface UnsavedImage {
+  src: string;
+  cause: unknown;
+}
+
 export interface ImportedMarkdown {
   post: { title: string; contentJson: JSONContent };
+  /** Remote images the library did not take; the post shows them from afar. */
+  unsavedImages: Array<UnsavedImage>;
 }
 
 function* images(nodes: Array<JSONContent>): Generator<JSONContent> {
@@ -175,15 +182,23 @@ export async function importMarkdown(
     group.push(node);
     pending.set(source, group);
   }
+  const unsavedImages: Array<UnsavedImage> = [];
   for (const [source, nodes] of pending) {
     try {
       const { url } = await upload(source);
       for (const node of nodes) node.attrs = { ...node.attrs, src: url };
     } catch (cause) {
       const src: string = nodes[0].attrs?.src;
-      return err({ reason: "IMAGE_UPLOAD_FAILED", src, cause });
+      // Only a remote image still has an address to show it from.
+      if (typeof source !== "string") {
+        return err({ reason: "IMAGE_UPLOAD_FAILED", src, cause });
+      }
+      unsavedImages.push({ src, cause });
     }
   }
   if (!content.length) content.push({ type: "paragraph" });
-  return ok({ post: { title, contentJson: { type: "doc", content } } });
+  return ok({
+    post: { title, contentJson: { type: "doc", content } },
+    unsavedImages,
+  });
 }

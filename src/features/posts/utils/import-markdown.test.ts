@@ -100,6 +100,26 @@ describe("Markdown file import", () => {
     });
   });
 
+  it("keeps the address of a remote image that was not saved, and says why", async () => {
+    const cause = new Error("not found");
+    const send = vi.fn(async (source: File | string) => {
+      if (typeof source === "string" && source.includes("dead")) {
+        throw cause;
+      }
+      return { url: "/images/saved.png" };
+    });
+    const post = article(
+      "![](https://a.example/dead图.png)\n\n![](//a.example/dead.png)\n\n![](https://a.example/ok.png)",
+    );
+    const { data } = await importMarkdown([post], send, origin);
+    const kept = ["https://a.example/dead图.png", "https://a.example/dead.png"];
+    expect(data?.post.contentJson.content?.map((n) => n.attrs?.src)).toEqual([
+      ...kept,
+      "/images/saved.png",
+    ]);
+    expect(data?.unsavedImages).toEqual(kept.map((src) => ({ src, cause })));
+  });
+
   it.each([
     ["TYPE_MISMATCH", new File(["x"], "a.bmp", { type: "image/bmp" })],
     ["EMPTY", new File([], "a.png", { type: "image/png" })],

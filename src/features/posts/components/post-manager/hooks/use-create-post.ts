@@ -9,6 +9,7 @@ import {
 import type {
   ImageProblem,
   ImportMarkdownError,
+  UnsavedImage,
 } from "@/features/posts/utils/import-markdown";
 import { toast } from "@/lib/toast";
 import { orpc, orpcClient } from "@/lib/orpc";
@@ -103,6 +104,31 @@ function showImportedDraftError(error: unknown) {
   toast.error(m.admin_posts_create_failed());
 }
 
+function unsavedImageReason(cause: unknown) {
+  const code = cause instanceof ORPCError ? cause.code : null;
+  if (code === "MEDIA_IMPORT_FAILED") {
+    return m.admin_posts_import_unsaved_download();
+  }
+  if (code === "MEDIA_INVALID_URL") {
+    return m.admin_posts_import_unsaved_address();
+  }
+  return mediaInvalidReason(cause) ?? m.admin_posts_import_unsaved_unknown();
+}
+
+function showUnsavedImages(images: Array<UnsavedImage>) {
+  if (!images.length) return;
+  const lines = images.map(({ src, cause }) =>
+    m.admin_posts_import_unsaved_image({
+      name: imageName(src),
+      reason: unsavedImageReason(cause),
+    }),
+  );
+  toast.warning(m.admin_posts_import_unsaved({ count: images.length }), {
+    ...IMPORT_TOAST,
+    description: shortList(lines),
+  });
+}
+
 /**
  * Creates a Post and opens it in the editor: the sidebar's compose button,
  * the command palette, the overview and the Posts list all start here. With
@@ -128,7 +154,10 @@ export function useCreatePost() {
         showImportError(result.error);
         return null;
       }
-      return orpcClient.posts.admin.create({ data: result.data.post });
+      const { post, unsavedImages } = result.data;
+      const created = await orpcClient.posts.admin.create({ data: post });
+      showUnsavedImages(unsavedImages);
+      return created;
     },
     onSettled: (_, _error, files) => {
       if (files)

@@ -183,6 +183,78 @@ describe("why an import failed", () => {
   });
 });
 
+describe("remote images that could not be saved", () => {
+  const url = (name: string) => `https://a.example/${name}.png`;
+
+  it("creates the draft with their addresses and says why each failed", async () => {
+    importFromUrl
+      .mockRejectedValueOnce(refusal("MEDIA_IMPORT_FAILED"))
+      .mockRejectedValueOnce(refusal("MEDIA_INVALID_URL"))
+      .mockRejectedValueOnce(refusal("MEDIA_INVALID", { detail: "EMPTY" }));
+    const names = ["a", "b", "c", "d"];
+    await run([article(names.map((name) => `![](${url(name)})`).join("\n\n"))]);
+
+    expect(create.mock.calls[0][0]).toMatchObject({
+      data: {
+        contentJson: {
+          content: [
+            { attrs: { src: url("a") } },
+            { attrs: { src: url("b") } },
+            { attrs: { src: url("c") } },
+            { attrs: { src: "/images/saved.png" } },
+          ],
+        },
+      },
+    });
+    expect(Object.keys(create.mock.calls[0][0]?.data ?? {})).toEqual([
+      "title",
+      "contentJson",
+    ]);
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+      m.admin_posts_import_unsaved({ count: 3 }),
+      expect.objectContaining({
+        description: [
+          [url("a"), m.admin_posts_import_unsaved_download()],
+          [url("b"), m.admin_posts_import_unsaved_address()],
+          [url("c"), m.media_invalid_empty()],
+        ]
+          .map(([name, reason]) =>
+            m.admin_posts_import_unsaved_image({ name, reason }),
+          )
+          .join("\n"),
+      }),
+    );
+  });
+
+  it("names a few of many and counts the rest", async () => {
+    importFromUrl.mockRejectedValue(new TypeError("Failed to fetch"));
+    const names = ["a", "b", "c", "d", "e"];
+    await run([article(names.map((name) => `![](${url(name)})`).join("\n\n"))]);
+    const description = vi.mocked(toast.warning).mock.calls[0][1]?.description;
+    expect(description).toBe(
+      [
+        ...["a", "b", "c"].map((name) =>
+          m.admin_posts_import_unsaved_image({
+            name: url(name),
+            reason: m.admin_posts_import_unsaved_unknown(),
+          }),
+        ),
+        m.admin_posts_import_images_more({ count: 2 }),
+      ].join("\n"),
+    );
+  });
+
+  it("says nothing of them when the draft was not created", async () => {
+    importFromUrl.mockRejectedValue(refusal("MEDIA_IMPORT_FAILED"));
+    create.mockRejectedValue(new TypeError("Failed to fetch"));
+    await run([article(`![](${url("a")})`)]);
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledOnce();
+  });
+});
+
 it("creates an empty post and opens it", async () => {
   await run();
   expect(create).toHaveBeenCalledExactlyOnceWith();
