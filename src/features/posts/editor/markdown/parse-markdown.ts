@@ -9,7 +9,45 @@ const MAX_HEADING_LEVEL = 4;
 
 const FRONT_MATTER = /^﻿?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
+/**
+ * A top-level `title:` with its value on the same line; a value that goes on
+ * in an indented line is not one.
+ */
+const TITLE_LINE = /^title[ \t]*:[ \t]+(\S.*)$(?!\r?\n[ \t]+\S)/m;
+const DOUBLE_QUOTED = /^("(?:[^"\\]|\\.)*")(?:[ \t]+#.*|[ \t]*)$/;
+const SINGLE_QUOTED = /^'((?:[^']|'')*)'(?:[ \t]+#.*|[ \t]*)$/;
+/** What starts a list, a block scalar, an alias or another YAML construct. */
+const NOT_PLAIN = /^(?:["'[\]{}|>&*!%@`,#]|[-?:](?:[ \t]|$)|~$)/;
+
+/**
+ * The one front matter field that is read, without a YAML parser: a title
+ * written any other way than these three counts as none.
+ */
+function frontMatterTitle(markdown: string): string | undefined {
+  const block = FRONT_MATTER.exec(markdown)?.[0] ?? "";
+  const value = TITLE_LINE.exec(block)?.[1];
+  if (!value) return undefined;
+  const double = DOUBLE_QUOTED.exec(value);
+  if (double) {
+    try {
+      // JSON has the escapes a title uses; YAML's others are not worth a table.
+      return String(JSON.parse(double[1])).trim();
+    } catch {
+      return undefined;
+    }
+  }
+  const single = SINGLE_QUOTED.exec(value);
+  if (single) return single[1].replaceAll("''", "'").trim();
+  if (NOT_PLAIN.test(value)) return undefined;
+  return value.replace(/[ \t]+#.*$/, "").trim();
+}
+
 export interface ParseMarkdownOptions {
+  /**
+   * Use a leading H1, or else the front matter's title, as the post title. The
+   * H1 leaves the body before heading levels are adjusted.
+   */
+  extractTitle?: boolean;
   /** Whether an image may stay an image; the others are kept as text. */
   acceptsImage: (src: string) => boolean;
   /**
@@ -28,6 +66,7 @@ export interface ParseMarkdownOptions {
 }
 
 export interface ParsedMarkdown {
+  title?: string;
   content: Array<JSONContent>;
   /** Sources of the refused images, kept as `![alt](src)` text. */
   refusedImages: Array<string>;
@@ -202,6 +241,19 @@ export function parseMarkdown(
 ): ParsedMarkdown {
   const parsed = getMarkdownManager().parse(markdown.replace(FRONT_MATTER, ""));
   const content = parsed.content ?? [];
+  const first = content[0];
+  const heading =
+    options.extractTitle &&
+    first?.type === "heading" &&
+    first.attrs?.level === 1
+      ? first.content
+          ?.map((node) => node.text ?? node.attrs?.alt)
+          .join("")
+          .trim()
+      : undefined;
+  if (heading) content.shift();
+  const title =
+    heading || (options.extractTitle ? frontMatterTitle(markdown) : undefined);
   const context: NormalizeContext = {
     acceptsImage: options.acceptsImage,
     autolinkLine: options.autolinkLine,
@@ -210,6 +262,7 @@ export function parseMarkdown(
   };
 
   return {
+    ...(title && { title }),
     content: withoutAutolinkFlags(normalizeBlocks(content, context)),
     refusedImages: context.refusedImages,
   };

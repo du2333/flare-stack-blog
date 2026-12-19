@@ -1,11 +1,15 @@
 import { env } from "cloudflare:workers";
 import {
+  createAdminTestContext,
   createMockExecutionCtx,
   createTestContext,
   seedAdminApiKey,
 } from "tests/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as MediaRepo from "@/features/media/data/media.data";
+import * as MediaService from "@/features/media/service/media.service";
+import { importMarkdown } from "@/features/posts/utils/import-markdown";
+import { unwrap } from "@/lib/errors";
 import { fetchVideoMeta } from "@/features/posts/services/video-meta.service";
 import { createApiContext } from "@/lib/orpc/create-context";
 import { openAPIHandler } from "@/lib/orpc/openapi-handler";
@@ -83,6 +87,37 @@ beforeEach(() => {
 });
 
 describe("Post content as Markdown over the Admin API", () => {
+  it("saves a Markdown file with its uploaded image as an editable draft", async () => {
+    const apiKey = await seedAdminApiKey();
+    const context = createAdminTestContext();
+    const post = new File(["# Example\n\n![chart](chart.svg)"], "example.md");
+    const image = new File(
+      ['<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"/>'],
+      "chart.svg",
+      { type: "image/svg+xml" },
+    );
+    const result = await importMarkdown(
+      [post, image],
+      async (file) => {
+        if (typeof file === "string") throw new Error("Expected a local image");
+        return unwrap(await MediaService.upload(context, { file }));
+      },
+      "http://localhost:3000",
+    );
+    const id = await createPost(apiKey, unwrap(result).post);
+    expect(await readPost(apiKey, id)).toMatchObject({
+      title: "Example",
+      contentJson: {
+        content: [
+          {
+            type: "image",
+            attrs: { alt: "chart", src: expect.stringContaining("/images/") },
+          },
+        ],
+      },
+    });
+  });
+
   it("writes Markdown and reads it back in either format", async () => {
     const apiKey = await seedAdminApiKey();
     const markdown = [

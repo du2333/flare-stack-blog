@@ -532,6 +532,34 @@
   "admin_posts_load_failed": "The posts could not be loaded",
   "admin_posts_title": "Posts",
   "admin_posts_create": "New Post",
+  "admin_posts_import": "Import Markdown",
+  "admin_posts_import_file": "Choose a .md file",
+  "admin_posts_import_folder": "Choose a folder with one .md file and its images",
+  "admin_posts_import_done": "Imported \"{title}\" as a draft",
+  "admin_posts_import_open": "Open draft",
+  "admin_posts_import_invalid": "Choose one non-empty .md file with a valid title.",
+  "admin_posts_import_several": "The folder has more than one .md file. Only one post can be imported at a time.",
+  "admin_posts_import_image_missing": "\"{name}\" is not among the chosen files",
+  "admin_posts_import_image_missing_desc": "To import a post with local images, choose the folder that holds both.",
+  "admin_posts_import_image_failed": "Import failed: \"{name}\" could not be saved to the media library",
+  "admin_posts_import_image_empty": "The file is empty",
+  "admin_posts_import_image_upload_failed": "The upload did not finish. Please try again.",
+  "admin_posts_import_images_not_found": "Import failed: the post shows images the media library doesn't have",
+  "admin_posts_import_links_invalid": "Import failed: the post has links that are not supported",
+  "admin_posts_import_unsaved": [
+    {
+      "declarations": ["input count", "local formattedCountEn = count: number"],
+      "match": {
+        "count=1": "{formattedCountEn} image was not saved to the media library and keeps its original address",
+        "count=*": "{formattedCountEn} images were not saved to the media library and keep their original addresses"
+      }
+    }
+  ],
+  "admin_posts_import_unsaved_image": "{name}: {reason}",
+  "admin_posts_import_unsaved_download": "Could not be downloaded",
+  "admin_posts_import_unsaved_address": "The address is invalid or not public",
+  "admin_posts_import_unsaved_unknown": "Could not be saved",
+  "admin_posts_import_more": "{count} more",
   "admin_posts_creating": "Creating...",
   "admin_posts_search_placeholder": "Search posts",
   "admin_posts_empty_title": "No posts yet",

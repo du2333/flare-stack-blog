@@ -8,6 +8,7 @@ import { ListCardFoot, ListCardRows } from "@/components/ui/list-card";
 import { Pagination } from "@/components/ui/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
 import { m } from "@/paraglide/messages";
+import { MarkdownImport } from "./components/markdown-import";
 import { PostListColumns, PostRow } from "./components/post-row";
 import { PostsStatusTabs, PostsTools } from "./components/posts-toolbar";
 import {
@@ -151,6 +152,9 @@ export function PostManager({
       className="post-manager"
       title={m.admin_posts_title()}
       count={total}
+      actions={
+        <MarkdownImport disabled={create.isPending} onSelect={create.mutate} />
+      }
       primaryAction={{
         label: create.isPending
           ? m.admin_posts_creating()
