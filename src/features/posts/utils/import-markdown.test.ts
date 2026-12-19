@@ -8,6 +8,17 @@ function article(text: string) {
   return new File([text], "Article.MD");
 }
 
+/** `file` as a folder picker gives it, with its path from the chosen folder. */
+function at(path: string, file: File) {
+  Object.defineProperty(file, "webkitRelativePath", { value: path });
+  return file;
+}
+
+function png(path: string) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return at(path, new File(["png"], name, { type: "image/png" }));
+}
+
 describe("Markdown file import", () => {
   it("resolves nested files relative to the post and uploads each image once", async () => {
     const post = article(
@@ -96,5 +107,115 @@ describe("Markdown file import", () => {
         error: "document",
       });
     }
+  });
+
+  it.each([
+    ["plain", "title: Hello world", "Hello world"],
+    ["a trailing comment", "title: C# notes # draft", "C# notes"],
+    ["a colon", "title: Hugo: a tour", "Hugo: a tour"],
+    [
+      "double quotes",
+      String.raw`title: "Say \"hi\" # 1" # draft`,
+      'Say "hi" # 1',
+    ],
+    ["single quotes", "title: 'It''s here'", "It's here"],
+  ])(
+    "takes the front matter title as the title: %s",
+    async (_, line, title) => {
+      for (const eol of ["\n", "\r\n"]) {
+        const text = ["---", "date: 2024-01-01", line, "tags: [a]", "---"];
+        const post = article(`\uFEFF${[...text, "", "Body"].join(eol)}`);
+        const result = await importMarkdown([post], upload(), origin);
+        expect(result.data).toEqual({
+          title,
+          contentJson: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Body" }] },
+            ],
+          },
+        });
+      }
+    },
+  );
+
+  it.each([
+    "title: >\n  Folded",
+    "title: |-\n  Kept",
+    "title: [a, b]",
+    "title:\n  - a",
+    "title: one\n  two",
+    'title: "open',
+    "title: # nothing",
+    "title:",
+    "seo:\n  title: Nested",
+    "subtitle: Other",
+  ])(
+    "falls back to the file name when the front matter holds %j",
+    async (line) => {
+      const post = article(`---\n${line}\n---\nBody`);
+      const result = await importMarkdown([post], upload(), origin);
+      expect(result.data?.title).toBe("Article");
+    },
+  );
+
+  it("prefers a leading H1 to the front matter title", async () => {
+    const post = article("---\ntitle: Front\n---\n# Heading\n\nBody");
+    const result = await importMarkdown([post], upload(), origin);
+    expect(result.data?.title).toBe("Heading");
+  });
+
+  it.each([
+    ["the chosen folder", "site/img/a.png", "/img/a.png"],
+    ["Hexo's source folder", "site/source/img/a.png", "/img/a.png"],
+    ["Hugo's static folder", "site/static/images/a.png", "/images/a.png"],
+  ])("finds a root path in %s", async (_, path, src) => {
+    const post = at("site/source/_posts/Article.MD", article(`![](${src})`));
+    const image = png(path);
+    const send = upload();
+    await importMarkdown([post, image, png("site/other/b.png")], send, origin);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(image);
+  });
+
+  it("prefers the file at the chosen folder's root to one deeper", async () => {
+    const post = at("site/Article.MD", article("![](/a.png)"));
+    const image = png("site/a.png");
+    const send = upload();
+    await importMarkdown([post, png("site/old/a.png"), image], send, origin);
+    expect(send.mock.calls).toEqual([[image]]);
+    expect((send.mock.calls as Array<Array<unknown>>)[0][0]).toBe(image);
+  });
+
+  it("names a root path that is in neither the folder nor the media library", async () => {
+    for (const src of ["/img/a.png", "/images/2024/a.png"]) {
+      const send = upload();
+      const post = at("site/Article.MD", article(`![](${src})`));
+      // Two files could be meant, so neither is.
+      const files = [post, png("site/x/img/a.png"), png("site/y/img/a.png")];
+      expect(await importMarkdown(files, send, origin)).toEqual({
+        error: "image",
+        src,
+      });
+      expect(send).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reads an address without a scheme as a remote image", async () => {
+    const send = upload();
+    const post = at("host/Article.MD", article("![](//host/a.png)"));
+    await importMarkdown([post, png("host/a.png")], send, origin);
+    expect(send).toHaveBeenCalledExactlyOnceWith("https://host/a.png");
+  });
+
+  it.each([
+    ["100%.png", "100%.png"],
+    ["a%20100%.png", "a 100%.png"],
+    ["a%20b.png", "a%20b.png"],
+  ])("finds the image %s stored as %s", async (src, name) => {
+    const send = upload();
+    const image = new File(["png"], name, { type: "image/png" });
+    await importMarkdown([article(`![](${src})`), image], send, origin);
+    expect(send).toHaveBeenCalledExactlyOnceWith(image);
   });
 });
