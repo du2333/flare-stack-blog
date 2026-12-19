@@ -156,11 +156,10 @@ export async function importMarkdown(
 
   // `file.text()` would turn each byte that is not UTF-8 into U+FFFD and give a
   // garbled draft; a leading byte order mark is dropped by the decoder.
+  const bytes = await file.arrayBuffer();
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(
-      await file.arrayBuffer(),
-    );
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return err({ reason: "DOCUMENT_NOT_UTF8" });
   }
