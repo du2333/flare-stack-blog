@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mainCheckoutOf, migrateLocalCommand, withAuthUrl } from "./agent-worktree.ts";
+import {
+  mainCheckoutOf,
+  migrateLocalCommand,
+  withAuthUrl,
+} from "./agent-worktree.ts";
 
 describe("withAuthUrl", () => {
   it("replaces the existing line and leaves the rest alone", () => {
