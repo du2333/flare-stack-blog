@@ -116,13 +116,33 @@ describe("POST /api/admin/media", () => {
     expect(body).toMatchObject({ width: 640, height: 480 });
   });
 
-  it("refuses a file whose bytes are not the type it declares", async () => {
+  it("stores a real image as the type its bytes are when the file declares another", async () => {
+    const apiKey = await seedAdminApiKey();
+    // What a clipboard tool leaves after re-encoding a screenshot: JPEG bytes
+    // under the name and type of the PNG it was.
+    const file = new File([bytes(FIXTURES.jpeg.base64)], "screenshot.png", {
+      type: "image/png",
+    });
+
+    const { status, body } = await upload(apiKey, file);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      mimeType: "image/jpeg",
+      fileName: "screenshot.jpg",
+      width: FIXTURES.jpeg.width,
+      height: FIXTURES.jpeg.height,
+    });
+    const key = (body as { key: string }).key;
+    expect(key).toMatch(/\.jpg$/);
+    const stored = await env.R2.head(key);
+    expect(stored?.httpMetadata?.contentType).toBe("image/jpeg");
+  });
+
+  it("refuses a file whose bytes are no accepted image type", async () => {
     const apiKey = await seedAdminApiKey();
     const cases = [
       new File(["just some text"], "notes.png", { type: "image/png" }),
-      new File([bytes(FIXTURES.jpeg.base64)], "photo.gif", {
-        type: "image/gif",
-      }),
       new File(["<html><body>hi</body></html>"], "page.svg", {
         type: "image/svg+xml",
       }),
@@ -136,7 +156,7 @@ describe("POST /api/admin/media", () => {
         data: { detail: "TYPE_MISMATCH" },
       });
       expect((body as { message: string }).message).toContain(
-        "bytes are not the image type",
+        "bytes are not an accepted image type",
       );
     }
   });

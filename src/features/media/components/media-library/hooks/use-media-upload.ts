@@ -5,6 +5,7 @@ import {
   ACCEPTED_IMAGE_TYPES,
   MAX_FILE_SIZE,
 } from "@/features/media/media.schema";
+import { mediaInvalidReason } from "@/features/media/utils/media-invalid-reason";
 import { orpc, orpcClient } from "@/lib/orpc";
 import { m } from "@/paraglide/messages";
 
@@ -71,8 +72,10 @@ export function useMediaUpload() {
           uploaded.push(media);
           if (!quietSuccess) toast.success(m.media_upload_success());
           onFileState?.(file, "done", media);
-        } catch {
-          toast.error(m.media_upload_fail({ name: file.name }));
+        } catch (error) {
+          toast.error(m.media_upload_fail({ name: file.name }), {
+            description: mediaInvalidReason(error),
+          });
           onFileState?.(file, "failed");
         }
       }

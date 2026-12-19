@@ -128,7 +128,7 @@ describe("MediaService", () => {
       );
     });
 
-    it("refuses a file whose bytes are not the declared type", async () => {
+    it("refuses a file whose bytes are no accepted image type", async () => {
       const result = await MediaService.upload(adminContext, {
         file: new File(["just text"], "fake.png", { type: "image/png" }),
       });
@@ -1051,7 +1051,7 @@ describe("MediaService", () => {
       ).toEqual([[mediaPurgeTarget(media.key)]]);
     });
 
-    it("refuses a replacement whose bytes are not the declared type", async () => {
+    it("refuses a replacement whose bytes are no accepted image type", async () => {
       const media = unwrap(
         await MediaService.upload(adminContext, {
           file: pngFile("keep.png", "old"),
@@ -1066,6 +1066,45 @@ describe("MediaService", () => {
 
       expect(result.error?.reason).toBe("MEDIA_INVALID");
       expect(Storage.putToR2).not.toHaveBeenCalled();
+    });
+
+    it("judges a replacement by its bytes, not by the type it declares", async () => {
+      const media = unwrap(
+        await MediaService.upload(adminContext, {
+          file: jpegFile("keep.jpg", 64),
+        }),
+      );
+      vi.mocked(Storage.putToR2).mockClear();
+      const jpegBytes = await jpegFile("shot.jpg", 32).arrayBuffer();
+
+      // A JPEG left under a PNG's name and type still replaces a JPEG.
+      const replaced = unwrap(
+        await MediaService.replaceImage(adminContext, {
+          key: media.key,
+          file: new File([jpegBytes], "shot.png", { type: "image/png" }),
+        }),
+      );
+      expect(replaced).toMatchObject({
+        fileName: "shot.jpg",
+        mimeType: "image/jpeg",
+      });
+      const [, stored] = vi.mocked(Storage.putToR2).mock.calls[0];
+      expect(stored.type).toBe("image/jpeg");
+
+      // And one declared as the PNG it replaces is still another type.
+      const png = unwrap(
+        await MediaService.upload(adminContext, {
+          file: pngFile("flat.png", "old"),
+        }),
+      );
+      const refused = await MediaService.replaceImage(adminContext, {
+        key: png.key,
+        file: new File([jpegBytes], "flat.png", { type: "image/png" }),
+      });
+      expect(refused.error).toEqual({
+        reason: "MEDIA_INVALID",
+        detail: "TYPE_CHANGED",
+      });
     });
 
     it("refuses a replacement of another image type, writing nothing", async () => {
