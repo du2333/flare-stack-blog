@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FRIEND_LINK_ADD_ACTION } from "@/features/friend-links/add-action";
 import { adminFriendLinksSearchSchema } from "@/features/friend-links/admin-friend-links-search";
 import { FriendLinkManager } from "@/features/friend-links/components/admin/friend-link-manager";
 import { FriendLinkManagerPageSkeleton } from "@/features/friend-links/components/admin/friend-link-manager/friend-link-manager-skeleton";
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/admin/friend-links/")({
   validateSearch: adminFriendLinksSearchSchema,
   pendingComponent: FriendLinkManagerPageSkeleton,
   pendingMs: 0,
+  staticData: { primaryAction: FRIEND_LINK_ADD_ACTION },
   loader: async ({ context }) => {
     await context.queryClient.ensureQueryData(
       allFriendLinksQuery({

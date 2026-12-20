@@ -81,6 +81,17 @@ function pageTitleFromMatches(matches: ReturnType<typeof useMatches>): string {
   return "";
 }
 
+/** The deepest route's declared primary action, for the top bar's first frame. */
+function staticPrimaryActionFromMatches(
+  matches: ReturnType<typeof useMatches>,
+) {
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const spec = matches[i]?.staticData.primaryAction;
+    if (spec) return spec;
+  }
+  return undefined;
+}
+
 function AdminLayout() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const editorWorkspace = isPostEditorPath(pathname);
@@ -158,6 +169,7 @@ function MobileTopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const matches = useMatches();
   const pageTitle = pageTitleFromMatches(matches);
   const { primaryAction, mobileTitle } = useAdminChrome();
+  const spec = staticPrimaryActionFromMatches(matches);
 
   return (
     <header className="lg:hidden shrink-0">
@@ -183,6 +195,15 @@ function MobileTopBar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
             disabled={primaryAction.disabled}
           >
             {primaryAction.label}
+          </Button>
+        ) : spec ? (
+          // Until the page has registered its own: the same button, still.
+          <Button
+            variant="primary"
+            icon={<spec.icon size={spec.iconSize} />}
+            disabled
+          >
+            {spec.label()}
           </Button>
         ) : (
           <span className="w-11" />

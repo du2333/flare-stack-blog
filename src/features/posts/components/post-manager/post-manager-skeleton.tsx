@@ -1,9 +1,10 @@
-import { Plus } from "lucide-react";
 import { AdminPage, AdminPageToolbar } from "@/components/admin/admin-page";
+import { primaryActionOf } from "@/components/admin/primary-action-spec";
 import DropdownMenu from "@/components/ui/dropdown-menu";
 import { ListCardRows } from "@/components/ui/list-card";
 import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { POST_CREATE_ACTION } from "@/features/posts/create-post-action";
 import { m } from "@/paraglide/messages";
 import { MarkdownImport } from "./components/markdown-import";
 import { PostListColumns } from "./components/post-row";
@@ -53,12 +54,10 @@ export function PostManagerPageSkeleton() {
           <MarkdownImport disabled onSelect={noop} />
         </div>
       }
-      primaryAction={{
-        label: m.admin_posts_create(),
-        icon: <Plus size={17} />,
+      primaryAction={primaryActionOf(POST_CREATE_ACTION, {
         onClick: noop,
         disabled: true,
-      }}
+      })}
       toolbar={
         <AdminPageToolbar
           tabs={<PostsStatusTabs status="ALL" onStatusChange={noop} />}

@@ -1,8 +1,10 @@
 import { ClientOnly, Link } from "@tanstack/react-router";
-import { CircleAlert, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { useAdminPrimaryAction } from "@/components/admin/admin-chrome";
+import { primaryActionOf } from "@/components/admin/primary-action-spec";
+import { API_KEY_CREATE_ACTION } from "@/features/api-keys/create-action";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,12 +75,12 @@ export function ApiKeySettingsSection() {
     setOpen(true);
   };
   // The frame's header (and the phone top bar) shows it.
-  useAdminPrimaryAction({
-    label: m.settings_api_keys_create(),
-    icon: <Plus size={16} />,
-    ref: createRef,
-    onClick: openCreate,
-  });
+  useAdminPrimaryAction(
+    primaryActionOf(API_KEY_CREATE_ACTION, {
+      ref: createRef,
+      onClick: openCreate,
+    }),
+  );
   const create = async () => {
     if (!name.trim() || isCreating) return;
     try {
