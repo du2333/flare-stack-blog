@@ -1,5 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CircleAlert, History, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  CircleAlert,
+  History,
+  LockKeyhole,
+  Trash2,
+} from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -17,7 +23,6 @@ import {
 } from "./hooks";
 import { PostEditorHistoryDocument } from "./post-editor-history-document";
 import { PostEditorHistoryList } from "./post-editor-history-list";
-import { PostHistoryHeader } from "./post-history-header";
 
 // The diff and the library it uses load when the Changes view is first opened.
 const PostDiff = lazy(() =>
@@ -137,9 +142,23 @@ export function PostHistoryPage({
         isDanger
       />
 
-      <PostHistoryHeader
-        postId={postId}
-        action={
+      <header className="post-editor-header post-history-header">
+        <Link
+          to="/admin/posts/edit/$id"
+          params={{ id: String(postId) }}
+          className="post-editor-back"
+        >
+          <ArrowLeft size={17} />
+          {m.editor_history_back()}
+        </Link>
+        <div className="post-history-context">
+          <LockKeyhole size={17} />
+          <div>
+            <h1>{m.editor_history_readonly()}</h1>
+            <p>{m.editor_history_restore_hint()}</p>
+          </div>
+        </div>
+        <div className="post-editor-header-actions">
           <Button
             variant="primary"
             onClick={history.requestRestore}
@@ -148,8 +167,8 @@ export function PostHistoryPage({
           >
             {m.editor_history_restore_this()}
           </Button>
-        }
-      />
+        </div>
+      </header>
       <SegmentedControl
         aria-label={m.editor_history_list_title()}
         className="post-history-panes lg:hidden"

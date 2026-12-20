@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { PostHistoryEmpty } from "@/features/posts/components/post-editor/post-history-page";
-import { PostHistorySkeleton } from "@/features/posts/components/post-editor/post-history-skeleton";
+import { PostEditorSkeleton } from "@/features/posts/components/post-editor/post-editor-skeleton";
 import { postByIdQuery, postRevisionListQuery } from "@/features/posts/queries";
 import { m } from "@/paraglide/messages";
 
@@ -9,7 +9,7 @@ import { m } from "@/paraglide/messages";
 export const Route = createFileRoute("/admin/posts/edit/$id/history")({
   ssr: "data-only",
   component: HistoryEmpty,
-  pendingComponent: PostHistorySkeleton,
+  pendingComponent: PostEditorSkeleton,
   loader: async ({ context, params }) => {
     const postId = Number(params.id);
     const [post, revisions] = await Promise.all([

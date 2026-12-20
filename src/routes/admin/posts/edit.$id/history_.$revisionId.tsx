@@ -3,7 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { StatusPage } from "@/components/common/status-page";
 import { buttonClass } from "@/components/ui/button";
 import { PostHistoryPage } from "@/features/posts/components/post-editor/post-history-page";
-import { PostHistorySkeleton } from "@/features/posts/components/post-editor/post-history-skeleton";
+import { PostEditorSkeleton } from "@/features/posts/components/post-editor/post-editor-skeleton";
 import {
   postByIdQuery,
   postRevisionDetailQuery,
@@ -16,7 +16,7 @@ export const Route = createFileRoute(
 )({
   ssr: "data-only",
   component: HistoryRevision,
-  pendingComponent: PostHistorySkeleton,
+  pendingComponent: PostEditorSkeleton,
   loader: async ({ context, params }) => {
     const postId = Number(params.id);
     const revisionId = Number(params.revisionId);
