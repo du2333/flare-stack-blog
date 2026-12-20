@@ -113,6 +113,7 @@ it("puts the primary action in the first render, before any effect has registere
         primaryAction: { label: "New post", onClick: vi.fn(), disabled: true },
         actions: createElement("button", { type: "button" }, "Import"),
         body: "list",
+        children: createElement("p", null, "rows"),
       }),
     ),
   );
