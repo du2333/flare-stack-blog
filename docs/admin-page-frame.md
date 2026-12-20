@@ -26,6 +26,15 @@ Every Admin page except the post editor and its history and the overview renders
 - **Head**: rows one and two stay on top while the body scrolls; row one, row two and the body rise in one after another (`riseOrder` in `rise.ts` with `.admin-rise`, the overview's cards too). `.admin-page-head` draws one hairline as its bottom edge, at every width, whatever the rows hold (a page with no tabs, tools below the tabs, a row that is hidden on a phone); a row inside it never draws a rule of its own.
 - **Loading**: render the same `AdminPage` with the real title and skeleton rows as tall as the real ones. Where the head's controls need no data, render them as they are, so they take their real size in every language (`PostManagerPageSkeleton`: the primary action disabled, the tabs without counts, the search and chips still); what needs data (a count, the number on a tab) reads `—` or is left out, and a control whose label depends on the data (the editor's publish button) is a real control with its text hidden (`post-editor-skeleton.tsx`). The overview's `DashboardSkeleton` draws its cards at their sizes with `Skeleton shimmer`.
 
+## The primary action before the page has run
+
+The header and the phone top bar get the primary action in two ways, and a page must not rely on the slower one for its first frame:
+
+- The header shows the page's own `primaryAction` prop until a registered one (`useAdminPrimaryAction`, from the page or something deeper) replaces it, so server HTML and the first paint already have the button next to `actions`.
+- The top bar sits above the page and sees a registered action only after an effect. A page whose action has a fixed label therefore defines it once as a `PrimaryActionSpec` (`primary-action-spec.tsx`), builds its action with `primaryActionOf(spec, { onClick, … })`, and lists the same spec in its route as `staticData: { primaryAction: spec }`; the top bar draws a still, disabled copy of it until the page registers its own. A page whose label or presence depends on state (the taxonomy page: by tab and width) lists no spec.
+
+Placeholder pages follow the same rule as the page: the controls the real head has (real ones, inert and disabled, or grey blocks of their size) and as many of them.
+
 ## Body forms
 
 `body` sets the form; `scroll` says whether the body itself scrolls. It is on for `list` and `form` and off for `split`. A body with scrollers of its own (a pinned footer, two panes) sets `scroll={false}` and gives each scroller `flex: 1; min-height: 0`. A region that runs edge to edge takes `.admin-frame-bleed` and pads itself with `--admin-frame-x`.
