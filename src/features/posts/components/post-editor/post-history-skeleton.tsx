@@ -93,9 +93,9 @@ export function PostHistorySkeleton() {
             title={m.editor_history_list_title()}
           />
           <div className="post-history-list">
-            <Skeleton className="mb-3 h-16 rounded-[0.625rem]" />
-            <Skeleton className="mb-3 h-16 rounded-[0.625rem]" />
-            <Skeleton className="mb-3 h-16 rounded-[0.625rem]" />
+            <Skeleton className="post-history-skel-row" />
+            <Skeleton className="post-history-skel-row" />
+            <Skeleton className="post-history-skel-row" />
           </div>
           {deleteAction}
         </aside>

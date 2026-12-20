@@ -13,7 +13,7 @@ const noop = () => {};
 
 // A real control's size with its text hidden and the colour of a block: the
 // width follows the language, which a fixed width cannot.
-const grey = "animate-pulse bg-(--theme-tonal-bg) text-transparent";
+const grey = "animate-pulse bg-(--theme-tonal-bg) post-editor-skel-text";
 
 /**
  * The editor before its Post arrives: the header, then the title, the chips
@@ -40,11 +40,11 @@ export function PostEditorSkeleton() {
             </Link>
           </div>
           <div className="post-editor-status">
-            <Badge aria-hidden className={cn(grey, "max-[480px]:hidden")}>
+            <Badge aria-hidden className={cn(grey, "post-editor-skel-status")}>
               {postStateLabel("published")}
             </Badge>
             <div aria-hidden className="post-editor-save">
-              <Skeleton className="size-3.5 shrink-0 rounded-full" />
+              <Skeleton className="post-editor-skel-dot" />
               <Skeleton>
                 <span className="invisible">
                   {m.editor_status_draft_saved()}
