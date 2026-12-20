@@ -39,7 +39,8 @@ const noop = () => {};
 /**
  * The Posts list while its first page loads: the page's own head (the real
  * import menu and create button, both inert) and bar, their controls still
- * and without counts, so each takes its real size in any language, then the card with placeholder rows.
+ * and without counts, so each takes its real size in any language, then the
+ * card with placeholder rows.
  */
 export function PostManagerPageSkeleton() {
   return (

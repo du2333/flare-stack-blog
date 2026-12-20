@@ -120,3 +120,24 @@ it("puts the primary action in the first render, before any effect has registere
   expect(html).toContain("Import");
   expect(html).toMatch(/admin-page-primary[^>]*>.*New post/s);
 });
+
+it("shows the action a part of the body registered over the page's own once effects have run", () => {
+  function Deeper() {
+    useAdminPrimaryAction({ label: "Deeper", onClick: () => {} });
+    return null;
+  }
+  render(
+    createElement(
+      AdminChromeProvider,
+      null,
+      createElement(AdminPage, {
+        title: "Page",
+        primaryAction: { label: "Page's own", onClick: () => {} },
+        body: "form",
+        children: createElement(Deeper),
+      }),
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Deeper" })).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Page's own" })).toBeNull();
+});
