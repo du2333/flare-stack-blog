@@ -6,6 +6,7 @@ import {
 import { PostManager } from "@/features/posts/components/post-manager";
 import { adminPostsListParams } from "@/features/posts/components/post-manager/list-params";
 import { PostManagerPageSkeleton } from "@/features/posts/components/post-manager/post-manager-skeleton";
+import { POST_CREATE_ACTION } from "@/features/posts/create-post-action";
 import { adminPostsQuery } from "@/features/posts/queries";
 import { m } from "@/paraglide/messages";
 
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/admin/posts/")({
   validateSearch: adminPostsSearchSchema,
   pendingComponent: PostManagerPageSkeleton,
   pendingMs: 0,
+  staticData: { primaryAction: POST_CREATE_ACTION },
   loader: async ({ context }) => {
     await context.queryClient.ensureQueryData(
       adminPostsQuery(

@@ -128,6 +128,7 @@ export function AdminPage({
             count={count}
             description={description}
             actions={actions}
+            fallbackAction={primaryAction}
             hasToolbar={row !== null}
           />
           {row ? (
@@ -158,21 +159,28 @@ export function AdminPage({
   );
 }
 
-/** Row one. The primary action is whatever the page registered. */
+/**
+ * Row one. The primary action is whatever the page registered; until that
+ * effect has run (server HTML, first paint) the page's own `fallbackAction`
+ * stands in, so the button is there with `actions` from the first frame.
+ */
 function AdminPageHeader({
   title,
   count,
   description,
   actions,
+  fallbackAction,
   hasToolbar,
 }: {
   title: ReactNode;
   count?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  fallbackAction?: AdminPageAction | null;
   hasToolbar: boolean;
 }) {
-  const { primaryAction } = useAdminChrome();
+  const chrome = useAdminChrome();
+  const primaryAction = chrome.primaryAction ?? fallbackAction ?? null;
   return (
     <header
       className="admin-page-header admin-rise"

@@ -732,3 +732,19 @@ button.post-editor-summary:focus-visible .post-editor-summary-edit {
     transition: none;
   }
 }
+
+/* Placeholder shapes (post-editor-skeleton). */
+.post-editor-skel-dot {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+}
+@media (max-width: 480px) {
+  .post-editor-skel-status {
+    display: none;
+  }
+}
+.post-editor-skel-text {
+  color: transparent;
+}

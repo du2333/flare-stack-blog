@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useState } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   AdminChromeProvider,
@@ -97,4 +98,46 @@ it("shows a primary action set from inside the body, and drops it when that part
   fireEvent.click(screen.getByRole("button", { name: "leave" }));
   expect(screen.queryByRole("button", { name: "Create key" })).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("none");
+});
+
+it("puts the primary action in the first render, before any effect has registered it", () => {
+  // Server HTML and the first client paint run no effects: a header that
+  // waited for the registered action showed `actions` alone, then the button
+  // appeared and pushed them aside.
+  const html = renderToString(
+    createElement(
+      AdminChromeProvider,
+      null,
+      createElement(AdminPage, {
+        title: "Posts",
+        primaryAction: { label: "New post", onClick: vi.fn(), disabled: true },
+        actions: createElement("button", { type: "button" }, "Import"),
+        body: "list",
+        children: createElement("p", null, "rows"),
+      }),
+    ),
+  );
+  expect(html).toContain("Import");
+  expect(html).toMatch(/admin-page-primary[^>]*>.*New post/s);
+});
+
+it("shows the action a part of the body registered over the page's own once effects have run", () => {
+  function Deeper() {
+    useAdminPrimaryAction({ label: "Deeper", onClick: () => {} });
+    return null;
+  }
+  render(
+    createElement(
+      AdminChromeProvider,
+      null,
+      createElement(AdminPage, {
+        title: "Page",
+        primaryAction: { label: "Page's own", onClick: () => {} },
+        body: "form",
+        children: createElement(Deeper),
+      }),
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Deeper" })).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Page's own" })).toBeNull();
 });

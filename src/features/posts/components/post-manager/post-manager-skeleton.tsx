@@ -1,10 +1,12 @@
-import { Plus } from "lucide-react";
 import { AdminPage, AdminPageToolbar } from "@/components/admin/admin-page";
+import { primaryActionOf } from "@/components/admin/primary-action-spec";
 import DropdownMenu from "@/components/ui/dropdown-menu";
 import { ListCardRows } from "@/components/ui/list-card";
 import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { POST_CREATE_ACTION } from "@/features/posts/create-post-action";
 import { m } from "@/paraglide/messages";
+import { MarkdownImport } from "./components/markdown-import";
 import { PostListColumns } from "./components/post-row";
 import { PostsStatusTabs, sortLabel } from "./components/posts-toolbar";
 import "./post-manager.css";
@@ -36,9 +38,10 @@ export function PostRowsSkeleton() {
 const noop = () => {};
 
 /**
- * The Posts list while its first page loads: the page's own head and bar,
- * their controls still and without counts, so each takes its real size in
- * any language, then the card with placeholder rows.
+ * The Posts list while its first page loads: the page's own head (the real
+ * import menu and create button, both inert) and bar, their controls still
+ * and without counts, so each takes its real size in any language, then the
+ * card with placeholder rows.
  */
 export function PostManagerPageSkeleton() {
   return (
@@ -46,12 +49,15 @@ export function PostManagerPageSkeleton() {
       className="post-manager"
       aria-busy="true"
       title={m.admin_posts_title()}
-      primaryAction={{
-        label: m.admin_posts_create(),
-        icon: <Plus size={17} />,
+      actions={
+        <div inert className="contents">
+          <MarkdownImport disabled onSelect={noop} />
+        </div>
+      }
+      primaryAction={primaryActionOf(POST_CREATE_ACTION, {
         onClick: noop,
         disabled: true,
-      }}
+      })}
       toolbar={
         <AdminPageToolbar
           tabs={<PostsStatusTabs status="ALL" onStatusChange={noop} />}

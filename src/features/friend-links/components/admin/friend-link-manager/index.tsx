@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdminPage } from "@/components/admin/admin-page";
+import { primaryActionOf } from "@/components/admin/primary-action-spec";
+import { FRIEND_LINK_ADD_ACTION } from "@/features/friend-links/add-action";
 import ConfirmationModal from "@/components/ui/confirmation-modal";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchField } from "@/components/ui/search-field";
@@ -114,11 +115,9 @@ export function FriendLinkManager({
       className="friend-workspace"
       title={m.friend_links_admin_title()}
       count={counts.pending || undefined}
-      primaryAction={{
-        label: m.friend_links_admin_add(),
-        icon: <Plus size={17} />,
+      primaryAction={primaryActionOf(FRIEND_LINK_ADD_ACTION, {
         onClick: openCreate,
-      }}
+      })}
       tabs={
         <Tabs
           aria-label={m.friend_links_admin_title()}
